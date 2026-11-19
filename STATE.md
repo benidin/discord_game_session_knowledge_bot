@@ -4,35 +4,50 @@ Updated: 2026-11-18, America/New_York.
 
 ## Current Stage
 
-**Stage 0 (planning) is complete** and committed locally in `discord_game_session_knowledge_bot`.
+**Stage 1 (Read-Only Importer & Deterministic SQLite Archive) is complete** on branch `stage/stage1`.
 
-No runtime code, ingestion scripts, corpora, credentials, paid API calls, live Discord tests, or Pi deployment have been performed. Both sibling repositories (`discord_rpg_rules_bot` and `discord_rpg_transcription`) were inspected read-only and left completely untouched.
+No paid API calls, live Discord posts, or Pi deployment have been performed. Both sibling
+repositories (`discord_rpg_rules_bot` and `discord_rpg_transcription`) remain untouched.
 
 ## Confirmed Decisions (2026-11-18)
 
-Recorded in [docs/DECISIONS.md](docs/DECISIONS.md) (D1–D16):
+Recorded in [docs/DECISIONS.md](docs/DECISIONS.md) (D1–D16). No new decisions added in Stage 1.
 
-- Separate Discord bot service(s) independent of `discord_rpg_rules_bot`; one codebase supporting multiple campaigns (e.g., 2 games) via separate per-campaign profiles, credentials, corpora, and state DBs.
-- Player-facing scope only for v1, explicitly including **house rules and table rulings** made during play; strict exclusion of GM-only summary styles and unvisited Foundry adventure names.
-- Strict **one-way Mac → Pi** push boundary (Pi never has SSH/network access into the MacBook); CLI push now, cleanly compatible with a future button in `RPG Manager.app`.
-- Transcriber-only inputs (`discord_rpg_transcription`) for now; schema and incremental builder designed for out-of-order backfilling once older audio sessions are transcribed later.
-- Full carry-over of `discord_rpg_rules_bot` defaults (mention-required initial + follow-up, Message Content Intent OFF, role gate + D15 reply, rolling 2-month retention, operator-only `forget`, hardcoded OpenRouter ZDR, OpenRouter-managed dollar caps, `@bot usage`/`help`/`report`, audit mode initially, Python 3.13 + uv + SQLite FTS5).
-- Models (answer, classifier, offline extractor) must remain profile-configurable; starting baseline is `google/gemini-3.8-flash` + `google/gemini-3.1-flash-lite`, with a Stage 4 eval planned for newer Google ZDR models.
+## Changes in Stage 1
 
-## Files Created
-
-- `.gitignore`, `AGENTS.md`, `README.md`, `PLAN.md`, `STATE.md`, `TODO.md`
-- `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/PRIVACY.md`, `docs/RUNBOOK.md`
+See [docs/stages/stage1.md](docs/stages/stage1.md) for the full inventory:
+- Initialized Python 3.13 + `uv` package (`pyproject.toml`, `uv.lock`, `scripts/redgreen.py`).
+- Implemented strict `campaign.toml` and `overrides.toml` validators + `config/examples/campaign.example.toml`.
+- Implemented strictly read-only `discord_rpg_transcription` importer (`manifest.json`, `report.json`,
+  `jobs.json`, `events.jsonl`, `attachments/obs.json`, allowlisted `summaries/extended/run-*/`
+  preferring `edited.md`, `discord-posts.json`, and `SessionNumberDetector`), failing closed on
+  duplicate `sessionId`s across unexcluded folders and OBS path traversal.
+- Implemented deterministic SQLite + dual-FTS5 (`entities_fts` trigram; `events_fts`,
+  `summaries_fts`, `passages_fts` porter unicode61) + `.manifest.json` SHA-256 builder with
+  out-of-order chronological backfill sorting and strict player-audience isolation (`campaign-names.json`
+  never ingested; non-allowlisted summary styles excluded and verified absent).
+- Implemented read-only corpus opener (`?mode=ro&immutable=1`, SHA-256/schema/policy/audience/style
+  checks, 4 MiB cache cap, 2 s `time_budget`) and `session-kb` CLI (`build`, `inspect`, `search`, `context`).
 
 ## Checks Run
 
-- Documentation-only stage: verified all local Markdown links resolve, code fences are balanced, and `git diff --check` is clean. No runtime tests apply yet.
+- `uv run --offline pytest` — 28 passed (network-free).
+- `uv run --offline ruff check` — 0 errors.
+- `uv run --offline mypy` — 0 errors (`strict = true`, 13 files).
+- `uv run --offline python scripts/redgreen.py --all` — 28/28 tests proven red then green.
+- Read-only real-session check (`session-kb build/inspect/search/context` against 2 completed
+  sessions in `discord_rpg_transcription/captures` into `/tmp`, then cleaned up; zero LLM calls).
 
-## Open / Implementation-Time Items
+## Live Checks Not Run
 
-- Confirm whether Ben wants to start **Stage 1** (read-only `discord_rpg_transcription` importer + deterministic SQLite FTS5 archive + local search CLI) next.
-- Implementation-time inputs (not blocking Stage 1): Discord bot IDs/tokens, channel/role IDs, OpenRouter keys/caps, exact Stage 4 model selection, per-campaign `campaign.toml` player-to-character mappings, final channel privacy notice wording.
+- Paid OpenRouter ZDR calls (begin in Stage 2/4).
+- Live Discord connection / dry-run (Stage 3).
+- Raspberry Pi 3B deployment and memory/latency benchmarks (Stage 5).
+
+## Blockers / Open Decisions
+
+- None blocking Stage 2. (Implementation-time per-campaign `campaign.toml` files remain local/gitignored.)
 
 ## Next Concrete Action
 
-Await Ben's authorization to start **Stage 1** (`pyproject.toml`/`uv.lock`, `scripts/redgreen.py`, `campaign.toml` loader, read-only `discord_rpg_transcription` importer, SQLite FTS5 schema/builder, player-audience enforcement, backfill-safe ordering, local CLI search, and offline unit tests).
+Begin **Stage 2** (`src/session_bot/ingest/extractor.py` incremental OpenRouter ZDR event/scene/table-ruling/entity extraction, segment-ID validation, rolling `campaign_snapshot`, review summary, and offline unit tests).

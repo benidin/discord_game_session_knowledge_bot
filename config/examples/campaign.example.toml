@@ -1,0 +1,30 @@
+schema_version = 1
+campaign_id = "example-campaign"
+campaign_name = "Example Chronicle"
+capture_root = "/path/to/discord_rpg_transcription/captures/example-campaign"
+audience = "player"
+allowed_summary_styles = ["deep-session-notes", "player-recap"]
+exclude_directories = ["session-2099-01-01T00-00-00-000Z-test"]
+
+[[players]]
+discord_user_id = "111111111111111111"
+display_name = "Alex"
+character_name = "Kaelen Stormblade"
+aliases = ["Kael", "Stormblade"]
+
+[[players]]
+discord_user_id = "222222222222222222"
+display_name = "Sam"
+character_name = "Lyra Vance"
+from_session = 1
+to_session = 24
+
+[[players]]
+discord_user_id = "222222222222222222"
+display_name = "Sam"
+character_name = "Bramwell Oak"
+from_session = 25
+
+[session_overrides."session-2099-01-08T19-00-00-000Z"]
+session_num = 1
+title = "The Broken Lantern"

@@ -1,16 +1,6 @@
 # TODO (Open Work Only)
 
-Completed stages and evidence belong in [STATE.md](STATE.md) and `docs/stages/`.
-
-## Stage 1 — Read-Only Importer & Deterministic SQLite Archive (Mac, Offline)
-
-- [ ] Initialize Python 3.13 package with `uv` (`pyproject.toml`, `uv.lock`, `ruff`, `mypy --strict`, `pytest`, `scripts/redgreen.py`).
-- [ ] Implement `campaign.toml` & `overrides.toml` parsers (strict validation, player↔character map, `allowed_summary_styles`, optional session-number overrides) plus visibly fake `config/examples/campaign.example.toml`.
-- [ ] Implement read-only `discord_rpg_transcription` reader (`manifest.json`, finalized `transcription/events.jsonl`, `report.json`, `jobs.json`, optional OBS track, allowlisted `summaries/extended/run-*/` preferring `edited.md`, `discord-posts.json`, and `SessionNumberDetector` fallback).
-- [ ] Enforce build-time player-audience boundary (reject/exclude unlisted summary styles such as `GM Notes`; never inject unvisited `campaign-names.json` entries into runtime corpus).
-- [ ] Implement SQLite schema + dual FTS5 (`entities_fts` trigram; `events_fts`, `summaries_fts`, `passages_fts` porter unicode61) + SHA-256 `.manifest.json` builder supporting out-of-order session backfilling.
-- [ ] Implement read-only corpus opener (`?mode=ro&immutable=1`, SHA-256/schema/audience checks, 2 s `set_progress_handler`, 4 MiB cache cap) and local CLI search/context commands.
-- [ ] Write synthetic multi-session offline tests (verified red/green via `scripts/redgreen.py`) and run a read-only check on 1–2 real sessions with zero LLM calls.
+Completed stages and evidence belong in [STATE.md](STATE.md) and [docs/stages/](docs/stages/).
 
 ## Stage 2 — Incremental Event, Ruling & Entity Extractor (Mac)
 
