@@ -50,6 +50,18 @@ The Mac-side importer reads a game's `<captureRoot>` folder strictly read-only a
 - `summaries/extended/run-*/`: selects the latest `state == "completed"` run per **allowlisted** `styleID` (preferring `edited.md` over `generated.md`), plus `run.json` (`sourceHash`, `styleID`, `styleName`, `namesDescription`), `input.jsonl` (pre-normalized `PreparedSummaryTranscript` segments & warnings), and `discord-posts.json` (`channelID`, first `messageID` for trusted Discord jump links).
 - `<captureRoot>/campaign-names.json`: read **offline only** as a spelling-normalization hint during extraction. Never inserted directly into the runtime corpus as searchable facts or unvisited entities.
 
+### Verified `discord_rpg_transcription` Format Quirks (Reference Only)
+
+Cross-language source contracts live in `/Users/ben/Personal_Projects/discord_rpg_transcription/src/model.ts`, `Sources/RPGManagerCore/SessionContracts.swift`, `SummaryStore.swift`, `SummaryTranscriptBuilder.swift`, `SessionDiscovery.swift`, `OBSAttachment.swift`, and `DiscordPosting.swift` (with golden fixtures in `test/fixtures/contracts/`):
+
+- **Casing split**: `manifest.json` and `transcription/events.jsonl` use **camelCase** (`sessionId`, `startedAtUtc`, `participantId`, `startUs`, `endUs`, `isFinal`, `runId`); `transcription/jobs.json` and `transcription/report.json` use **snake_case** (`job_id`, `run_id`, `canonical_transcript_path`).
+- **All summary styles live under `summaries/extended/run-<uuid>/`**: the `extended/` folder name is historical. Legacy `run.json` files without `styleID` resolve to `"deep-session-notes"`.
+- **`input.jsonl` is a single pretty-printed JSON object** (`PreparedSummaryTranscript`), not line-delimited JSON, despite its `.jsonl` extension.
+- **Session discovery & numbering**: any direct child folder of `<captureRoot>` containing `manifest.json` is a session. Session numbers are not persisted in `manifest.json`; `SessionNumberDetector` scans the first 20 minutes (`1_200_000_000` µs) of finalized transcript lines for `"session [number] [#] <digits | one..ninety-nine>"`.
+- **OBS attachments**: active attachment metadata lives in `attachments/obs.json` (when `state == "ready"`), pointing to `attachments/obs/obs-<uuid>/` with its own `manifest.json` (`participantId: "obs-mix"`) and `transcription/events.jsonl`.
+- **Discord post records**: `discord-posts.json` is a JSON array of `DiscordPostRecord` (`channelID`, `messageIDs`, `completedAt`, `textHash`); use the latest completed record's `channelID` and `messageIDs[0]` when building a jump link.
+- **Reference repo for Stage 3+ patterns**: `/Users/ben/Personal_Projects/discord_rpg_rules_bot` (`pyproject.toml`, `scripts/redgreen.py`, `src/rules_bot/{config,credentials,discord_transport,gate,admission,state,retention,bounded,usage,pipeline,admin,testmode}.py`, `src/rules_bot/providers/openrouter.py`, `src/rules_bot/rulesets/corpus.py`, `tests/test_transport.py`). Inspect read-only only.
+
 ### Per-Campaign Bridge (`campaign.toml` & `overrides.toml`)
 
 Because `discord_rpg_transcription` does not store character names, pinned session numbers, or manual post-extraction edits on disk, each campaign has a gitignored local config (`config/local/<campaign>.campaign.toml` + optional `overrides.toml`):
