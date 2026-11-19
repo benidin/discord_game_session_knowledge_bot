@@ -1,0 +1,17 @@
+# Discord Game Session Knowledge Bot
+
+A Raspberry Pi–friendly Python Discord bot that answers player questions about past RPG sessions (events, NPCs, promises, loot, timelines, quotes, and house rules / table rulings) using transcripts and player-facing summaries produced by `discord_rpg_transcription` and the architecture/safety patterns established in `discord_rpg_rules_bot`.
+
+## Status
+
+**Stage 0 (planning) complete.** No runtime code, ingestion scripts, corpora, credentials, or Pi services have been implemented yet.
+
+## Key Documents
+
+- [PLAN.md](PLAN.md) — Phased roadmap (Stages 0–6), repository layout, and completion gates.
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Accepted decisions (D1–D16) separated from open implementation-time choices.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Multi-layer SQLite FTS5 knowledge map, `discord_rpg_transcription` read-only contract, Mac → Pi one-way push boundary, and bounded runtime pipeline.
+- [docs/PRIVACY.md](docs/PRIVACY.md) — Minimal Discord intents, friend-transcript privacy, hardcoded OpenRouter ZDR, rolling retention, and draft channel notice.
+- [docs/RUNBOOK.md](docs/RUNBOOK.md) — Raspberry Pi 3B coexistence with `discord_rpg_rules_bot`, systemd layout, one-way deploy/rollback, and operator controls.
+- [STATE.md](STATE.md) — Current handoff state.
+- [TODO.md](TODO.md) — Open work only.
