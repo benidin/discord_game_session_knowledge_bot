@@ -14,11 +14,16 @@ from session_bot.knowledge.schema import (
     SCHEMA_VERSION,
     VALID_ALIAS_KINDS,
     VALID_ENTITY_KINDS,
+    VALID_EVENT_CATEGORIES,
+    VALID_EVENT_STATUSES,
+    VALID_REVIEW_STATES,
 )
 
 _CAMPAIGN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _DIGITS_RE = re.compile(r"^[0-9]{1,32}$")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
+_VALID_REASONING_EFFORTS = frozenset({"none", "minimal", "low", "medium", "high"})
+DEFAULT_EXTRACTION_MODEL = "google/gemini-3.8-flash"
 
 
 class CampaignConfigError(ValueError):
@@ -45,6 +50,16 @@ class SessionOverride:
 
 
 @dataclass(frozen=True)
+class ExtractionConfig:
+    model: str = DEFAULT_EXTRACTION_MODEL
+    reasoning_effort: str | None = "low"
+    temperature: float | None = None
+    max_output_tokens: int = 8192
+    max_chunk_chars: int = 40_000
+    max_chunks_per_session: int = 8
+
+
+@dataclass(frozen=True)
 class CampaignConfig:
     schema_version: int
     campaign_id: str
@@ -55,6 +70,7 @@ class CampaignConfig:
     exclude_directories: frozenset[str] = field(default_factory=frozenset)
     players: tuple[PlayerMapping, ...] = ()
     session_overrides: dict[str, SessionOverride] = field(default_factory=dict)
+    extraction: ExtractionConfig = field(default_factory=ExtractionConfig)
 
 
 @dataclass(frozen=True)
@@ -72,6 +88,18 @@ class EntityOverride:
     aliases: tuple[AliasOverride, ...] = ()
     first_session_num: int | None = None
     last_session_num: int | None = None
+    replaces: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EventOverride:
+    event_id: str
+    status: str | None = None
+    category: str | None = None
+    summary: str | None = None
+    review_state: str | None = None
+    exclude: bool = False
+    add_entities: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -79,6 +107,7 @@ class OverridesConfig:
     schema_version: int = SCHEMA_VERSION
     entities: tuple[EntityOverride, ...] = ()
     sessions: dict[str, SessionOverride] = field(default_factory=dict)
+    events: dict[str, EventOverride] = field(default_factory=dict)
 
 
 class _Table:
@@ -120,6 +149,33 @@ class _Table:
         if type(val) is not int or val <= 0:
             raise CampaignConfigError(f"{self._loc(key)} must be a positive integer")
         return val
+
+    def optional_float(
+        self,
+        key: str,
+        *,
+        min_value: float = 0.0,
+        max_value: float = 2.0,
+    ) -> float | None:
+        val = self.pop_optional(key)
+        if val is None:
+            return None
+        if isinstance(val, bool) or not isinstance(val, int | float):
+            raise CampaignConfigError(f"{self._loc(key)} must be a number")
+        fval = float(val)
+        if fval < min_value or fval > max_value:
+            raise CampaignConfigError(
+                f"{self._loc(key)} must be between {min_value:g} and {max_value:g}"
+            )
+        return fval
+
+    def subtable(self, key: str) -> _Table | None:
+        val = self.pop_optional(key)
+        if val is None:
+            return None
+        if not isinstance(val, dict):
+            raise CampaignConfigError(f"{self._loc(key)} must be a table")
+        return _Table(val, self._loc(key))
 
     def flag(self, key: str, *, default: bool = False) -> bool:
         val = self.pop_optional(key)
@@ -290,6 +346,38 @@ def load_campaign_config(path: Path) -> CampaignConfig:
     for sid, stbl in root.subtable_map("session_overrides").items():
         session_overrides[sid] = _parse_session_override(sid, stbl, allow_stopping=False)
 
+    ext_tbl = root.subtable("extraction")
+    if ext_tbl is not None:
+        ext_model = ext_tbl.text("model", required=False) or DEFAULT_EXTRACTION_MODEL
+        raw_effort = ext_tbl.text("reasoning_effort", required=False)
+        if raw_effort is not None:
+            if raw_effort not in _VALID_REASONING_EFFORTS:
+                raise CampaignConfigError(
+                    f"{ext_tbl._where}.reasoning_effort {raw_effort!r} is invalid"
+                )
+            reasoning_effort: str | None = None if raw_effort == "none" else raw_effort
+        else:
+            reasoning_effort = "low"
+        temperature = ext_tbl.optional_float("temperature", min_value=0.0, max_value=2.0)
+        max_output_tokens = ext_tbl.positive_int("max_output_tokens", required=False) or 8192
+        max_chunk_chars = ext_tbl.positive_int("max_chunk_chars", required=False) or 40_000
+        if max_chunk_chars < 4000:
+            raise CampaignConfigError(
+                f"{ext_tbl._where}.max_chunk_chars must be >= 4000"
+            )
+        max_chunks = ext_tbl.positive_int("max_chunks_per_session", required=False) or 8
+        ext_tbl.ensure_consumed()
+        extraction = ExtractionConfig(
+            model=ext_model,
+            reasoning_effort=reasoning_effort,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            max_chunk_chars=max_chunk_chars,
+            max_chunks_per_session=max_chunks,
+        )
+    else:
+        extraction = ExtractionConfig()
+
     root.ensure_consumed()
     return CampaignConfig(
         schema_version=schema_version,
@@ -301,6 +389,7 @@ def load_campaign_config(path: Path) -> CampaignConfig:
         exclude_directories=frozenset(exclude_dirs_list),
         players=tuple(players),
         session_overrides=session_overrides,
+        extraction=extraction,
     )
 
 
@@ -362,6 +451,7 @@ def load_overrides(path: Path) -> OverridesConfig:
                         f"{etbl._where}.aliases[{idx}] must be a string or table"
                     )
 
+        replaces = tuple(etbl.text_list("replaces", required=False))
         etbl.ensure_consumed()
         entities.append(
             EntityOverride(
@@ -372,6 +462,7 @@ def load_overrides(path: Path) -> OverridesConfig:
                 aliases=tuple(parsed_aliases),
                 first_session_num=first_session_num,
                 last_session_num=last_session_num,
+                replaces=replaces,
             )
         )
 
@@ -379,11 +470,37 @@ def load_overrides(path: Path) -> OverridesConfig:
     for sid, stbl in root.subtable_map("sessions").items():
         sessions[sid] = _parse_session_override(sid, stbl, allow_stopping=True)
 
+    events: dict[str, EventOverride] = {}
+    for eid, evtbl in root.subtable_map("events").items():
+        status = evtbl.text("status", required=False)
+        if status is not None and status not in VALID_EVENT_STATUSES:
+            raise CampaignConfigError(f"{evtbl._where}.status {status!r} is invalid")
+        category = evtbl.text("category", required=False)
+        if category is not None and category not in VALID_EVENT_CATEGORIES:
+            raise CampaignConfigError(f"{evtbl._where}.category {category!r} is invalid")
+        summary = evtbl.text("summary", required=False)
+        review_state = evtbl.text("review_state", required=False)
+        if review_state is not None and review_state not in VALID_REVIEW_STATES:
+            raise CampaignConfigError(f"{evtbl._where}.review_state {review_state!r} is invalid")
+        exclude = evtbl.flag("exclude", default=False)
+        add_entities = tuple(evtbl.text_list("add_entities", required=False))
+        evtbl.ensure_consumed()
+        events[eid] = EventOverride(
+            event_id=eid,
+            status=status,
+            category=category,
+            summary=summary,
+            review_state=review_state,
+            exclude=exclude,
+            add_entities=add_entities,
+        )
+
     root.ensure_consumed()
     return OverridesConfig(
         schema_version=schema_version,
         entities=tuple(entities),
         sessions=sessions,
+        events=events,
     )
 
 

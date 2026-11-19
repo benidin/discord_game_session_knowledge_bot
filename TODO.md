@@ -2,13 +2,9 @@
 
 Completed stages and evidence belong in [STATE.md](STATE.md) and [docs/stages/](docs/stages/).
 
-## Stage 2 — Incremental Event, Ruling & Entity Extractor (Mac)
+## Stage 2 — Paid Real-Session Verification (Requires Ben Approval)
 
-- [ ] Implement incremental OpenRouter ZDR extractor (`extractor.py`) producing per-session JSON sidecars (`scenes`, `events`, `table_rulings`, `entities` + ASR `aliases`) keyed by `source_hash` and `model_id`, using `campaign-names.json` offline as a spelling aid only.
-- [ ] Enforce deterministic validation (every material event cites valid transcript `segment_id`s; explicit `confirmed` / `proposed` / `rejected` / `rumor_npc_claim` / `unresolved` / `uncertain` statuses; capture-gap overlap flags).
-- [ ] Compute rolling chronological `campaign_snapshot` from structured events (backfill-safe when older sessions are added later).
-- [ ] Produce concise post-ingest review report highlighting flagged uncertain names, numbers, rulings, conflicts, and capture gaps.
-- [ ] Run a small Ben-approved extraction check on 1–3 real sessions and verify the Session 73 benchmark questions can be answered from archive operations.
+- [ ] Run a small Ben-approved OpenRouter ZDR extraction check on 1–3 real sessions and verify the Session 73 benchmark questions can be answered from archive operations.
 
 ## Stage 3 — Bot Foundation & Discord Plumbing
 

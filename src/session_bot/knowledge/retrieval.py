@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from session_bot.ingest.builder import format_timestamp_us
 from session_bot.knowledge.corpus import time_budget
@@ -105,6 +108,73 @@ class SessionSummaryRow:
     summary_section_count: int
     recap_channel_id: str | None
     recap_message_id: str | None
+
+
+@dataclass(frozen=True)
+class CampaignState:
+    as_of_session_num: int | None
+    party_location: str
+    immediate_objective: str
+    active_threads: tuple[dict[str, Any], ...]
+    faction_standings: tuple[dict[str, Any], ...]
+    active_house_rules: tuple[dict[str, Any], ...]
+    outstanding_items: tuple[dict[str, Any], ...]
+
+
+@dataclass(frozen=True)
+class SceneRow:
+    scene_id: str
+    session_id: str
+    session_num: int | None
+    seq: int
+    start_us: int
+    end_us: int
+    start_ts: str
+    end_ts: str
+    location: str
+    title: str
+    synopsis: str
+
+
+@dataclass(frozen=True)
+class EventHit:
+    event_id: str
+    session_id: str
+    session_num: int | None
+    started_at_utc: str
+    scene_id: str | None
+    scene_title: str | None
+    start_us: int | None
+    end_us: int | None
+    start_ts: str | None
+    end_ts: str | None
+    category: str
+    status: str
+    summary: str
+    overlaps_gap: bool
+    confidence: str
+    review_state: str
+    entity_ids: tuple[str, ...]
+    entity_names: tuple[str, ...]
+    evidence_segment_ids: tuple[str, ...]
+    rank: float = 0.0
+
+
+@dataclass(frozen=True)
+class EntityTimelineResult:
+    entity: EntityHit
+    events: tuple[EventHit, ...]
+
+
+@dataclass(frozen=True)
+class SessionOverviewResult:
+    session: SessionSummaryRow
+    stopping_point: str | None
+    participants: tuple[tuple[str, str | None], ...]  # (display_name, character_name)
+    scenes: tuple[SceneRow, ...]
+    events: tuple[EventHit, ...]
+    warnings: tuple[WarningItem, ...]
+    summary_sections: tuple[SummaryHit, ...]
 
 
 def fts_query_terms(raw: str, *, operator: str = "AND") -> str | None:
@@ -511,3 +581,463 @@ def get_transcript_context(
         segments=segments,
         warnings=warnings,
     )
+
+
+def _hydrate_event_hits(
+    con: sqlite3.Connection,
+    rows: Sequence[sqlite3.Row],
+) -> list[EventHit]:
+    if not rows:
+        return []
+    event_ids = [str(r["event_id"]) for r in rows]
+    placeholders = ",".join("?" for _ in event_ids)
+
+    ent_rows = con.execute(
+        f"""
+        SELECT ee.event_id, e.entity_id, e.canonical_name
+        FROM event_entities ee
+        JOIN entities e ON e.entity_id = ee.entity_id
+        WHERE ee.event_id IN ({placeholders})
+        ORDER BY e.canonical_name ASC, e.entity_id ASC
+        """,
+        event_ids,
+    ).fetchall()
+    eids_by_ev: dict[str, list[str]] = {}
+    names_by_ev: dict[str, list[str]] = {}
+    for er in ent_rows:
+        ev_id = str(er["event_id"])
+        eids_by_ev.setdefault(ev_id, []).append(str(er["entity_id"]))
+        names_by_ev.setdefault(ev_id, []).append(str(er["canonical_name"]))
+
+    seg_rows = con.execute(
+        f"""
+        SELECT ev.event_id, ev.segment_id
+        FROM event_evidence ev
+        JOIN transcript_segments ts ON ts.segment_id = ev.segment_id
+        WHERE ev.event_id IN ({placeholders})
+        ORDER BY ts.seq ASC, ev.segment_id ASC
+        """,
+        event_ids,
+    ).fetchall()
+    segs_by_ev: dict[str, list[str]] = {}
+    for sr in seg_rows:
+        segs_by_ev.setdefault(str(sr["event_id"]), []).append(str(sr["segment_id"]))
+
+    hits: list[EventHit] = []
+    for r in rows:
+        ev_id = str(r["event_id"])
+        s_us = r["start_us"]
+        e_us = r["end_us"]
+        rank_val = r["rank"] if "rank" in r.keys() else 0.0  # noqa: SIM118
+        hits.append(
+            EventHit(
+                event_id=ev_id,
+                session_id=str(r["session_id"]),
+                session_num=r["session_num"],
+                started_at_utc=str(r["started_at_utc"]),
+                scene_id=r["scene_id"],
+                scene_title=r["scene_title"],
+                start_us=s_us,
+                end_us=e_us,
+                start_ts=format_timestamp_us(int(s_us)) if s_us is not None else None,
+                end_ts=format_timestamp_us(int(e_us)) if e_us is not None else None,
+                category=str(r["category"]),
+                status=str(r["status"]),
+                summary=str(r["summary"]),
+                overlaps_gap=bool(r["overlaps_gap"]),
+                confidence=str(r["confidence"]),
+                review_state=str(r["review_state"]),
+                entity_ids=tuple(eids_by_ev.get(ev_id, [])),
+                entity_names=tuple(names_by_ev.get(ev_id, [])),
+                evidence_segment_ids=tuple(segs_by_ev.get(ev_id, [])),
+                rank=float(rank_val),
+            )
+        )
+    return hits
+
+
+def get_campaign_state(con: sqlite3.Connection) -> CampaignState:
+    """Return the rolling chronological campaign_snapshot state."""
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        row = con.execute(
+            """
+            SELECT as_of_session_num, party_location, immediate_objective,
+                   active_threads_json, faction_standings_json,
+                   active_house_rules_json, outstanding_items_json
+            FROM campaign_snapshot
+            WHERE id = 1
+            """
+        ).fetchone()
+    if row is None:
+        return CampaignState(
+            as_of_session_num=None,
+            party_location="",
+            immediate_objective="",
+            active_threads=(),
+            faction_standings=(),
+            active_house_rules=(),
+            outstanding_items=(),
+        )
+    return CampaignState(
+        as_of_session_num=row["as_of_session_num"],
+        party_location=str(row["party_location"]),
+        immediate_objective=str(row["immediate_objective"]),
+        active_threads=tuple(json.loads(str(row["active_threads_json"]))),
+        faction_standings=tuple(json.loads(str(row["faction_standings_json"]))),
+        active_house_rules=tuple(json.loads(str(row["active_house_rules_json"]))),
+        outstanding_items=tuple(json.loads(str(row["outstanding_items_json"]))),
+    )
+
+
+def search_events(
+    con: sqlite3.Connection,
+    query: str = "",
+    *,
+    session_from: int | None = None,
+    session_to: int | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    entity_id: str | None = None,
+    limit: int = 25,
+) -> list[EventHit]:
+    """Search extracted events via FTS5 or structured filters (exhaustive when query is empty)."""
+    limit = max(1, limit)
+    filters: list[str] = []
+    params: list[object] = []
+    if session_from is not None:
+        filters.append("AND s.session_num >= ?")
+        params.append(session_from)
+    if session_to is not None:
+        filters.append("AND s.session_num <= ?")
+        params.append(session_to)
+    if category is not None:
+        filters.append("AND e.category = ?")
+        params.append(category)
+    if status is not None:
+        filters.append("AND e.status = ?")
+        params.append(status)
+    if entity_id is not None:
+        filters.append(
+            "AND EXISTS (SELECT 1 FROM event_entities ee "
+            "WHERE ee.event_id = e.event_id AND ee.entity_id = ?)"
+        )
+        params.append(entity_id)
+
+    filter_sql = "\n          ".join(filters)
+    params.append(limit)
+    cleaned = query.strip()
+
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        if cleaned:
+            sql = f"""
+                SELECT
+                    e.event_id,
+                    e.session_id,
+                    s.session_num,
+                    s.started_at_utc,
+                    e.scene_id,
+                    sc.title AS scene_title,
+                    e.start_us,
+                    e.end_us,
+                    e.category,
+                    e.status,
+                    e.summary,
+                    e.overlaps_gap,
+                    e.confidence,
+                    e.review_state,
+                    bm25(events_fts, 0.0, 0.0, 1.5, 3.0, 2.0, 1.0) AS rank
+                FROM events_fts
+                JOIN events e ON e.event_id = events_fts.event_id
+                JOIN sessions s ON s.session_id = e.session_id
+                LEFT JOIN scenes sc ON sc.scene_id = e.scene_id
+                WHERE events_fts MATCH ?
+                  {filter_sql}
+                ORDER BY rank ASC, s.chronological_seq DESC, e.start_us ASC
+                LIMIT ?
+            """
+            rows = _fts_match_with_fallback(con, sql, cleaned, tuple(params))
+        else:
+            sql = f"""
+                SELECT
+                    e.event_id,
+                    e.session_id,
+                    s.session_num,
+                    s.started_at_utc,
+                    e.scene_id,
+                    sc.title AS scene_title,
+                    e.start_us,
+                    e.end_us,
+                    e.category,
+                    e.status,
+                    e.summary,
+                    e.overlaps_gap,
+                    e.confidence,
+                    e.review_state,
+                    0.0 AS rank
+                FROM events e
+                JOIN sessions s ON s.session_id = e.session_id
+                LEFT JOIN scenes sc ON sc.scene_id = e.scene_id
+                WHERE 1 = 1
+                  {filter_sql}
+                ORDER BY s.chronological_seq ASC, COALESCE(e.start_us, 0) ASC, e.event_id ASC
+                LIMIT ?
+            """
+            rows = con.execute(sql, tuple(params)).fetchall()
+        return _hydrate_event_hits(con, rows)
+
+
+def get_entity_timeline(
+    con: sqlite3.Connection,
+    entity_name_or_id: str,
+    *,
+    limit: int = 50,
+) -> EntityTimelineResult | None:
+    """Resolve an entity by ID, canonical name, or alias and return its chronological timeline."""
+    limit = max(1, limit)
+    cleaned = entity_name_or_id.strip()
+    if not cleaned:
+        return None
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        row = con.execute(
+            """
+            SELECT entity_id, kind, canonical_name, short_description,
+                   first_session_num, last_session_num
+            FROM entities
+            WHERE entity_id = ?
+            """,
+            (cleaned,),
+        ).fetchone()
+        if row is not None:
+            alias_rows = con.execute(
+                "SELECT alias FROM entity_aliases WHERE entity_id = ? ORDER BY alias ASC",
+                (cleaned,),
+            ).fetchall()
+            entity: EntityHit | None = EntityHit(
+                entity_id=str(row["entity_id"]),
+                kind=str(row["kind"]),
+                canonical_name=str(row["canonical_name"]),
+                short_description=str(row["short_description"]),
+                aliases=tuple(str(a["alias"]) for a in alias_rows),
+                first_session_num=row["first_session_num"],
+                last_session_num=row["last_session_num"],
+            )
+        else:
+            hits = resolve_entities(con, cleaned, limit=1)
+            entity = hits[0] if hits else None
+    if entity is None:
+        return None
+
+    events = search_events(con, "", entity_id=entity.entity_id, limit=limit)
+    return EntityTimelineResult(entity=entity, events=tuple(events))
+
+
+def get_session_overview(
+    con: sqlite3.Connection,
+    *,
+    session_num: int | None = None,
+    session_id: str | None = None,
+) -> SessionOverviewResult | None:
+    """Return scenes, events, participants, warnings, and summary sections for one session."""
+    if session_num is None and session_id is None:
+        raise ValueError("must provide session_num or session_id")
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        if session_id is not None:
+            srow = con.execute(
+                """
+                SELECT
+                    s.session_id, s.session_num, s.chronological_seq, s.title,
+                    s.started_at_utc, s.ended_at_utc, s.has_transcript, s.has_obs,
+                    s.capture_gap_count, s.stopping_point, s.recap_channel_id,
+                    s.recap_message_id,
+                    (SELECT COUNT(*) FROM transcript_segments ts WHERE ts.session_id = s.session_id)
+                        AS segment_count,
+                    (SELECT COUNT(*) FROM summary_sections ss WHERE ss.session_id = s.session_id)
+                        AS summary_section_count
+                FROM sessions s
+                WHERE s.session_id = ?
+                """,
+                (session_id,),
+            ).fetchone()
+        else:
+            srow = con.execute(
+                """
+                SELECT
+                    s.session_id, s.session_num, s.chronological_seq, s.title,
+                    s.started_at_utc, s.ended_at_utc, s.has_transcript, s.has_obs,
+                    s.capture_gap_count, s.stopping_point, s.recap_channel_id,
+                    s.recap_message_id,
+                    (SELECT COUNT(*) FROM transcript_segments ts WHERE ts.session_id = s.session_id)
+                        AS segment_count,
+                    (SELECT COUNT(*) FROM summary_sections ss WHERE ss.session_id = s.session_id)
+                        AS summary_section_count
+                FROM sessions s
+                WHERE s.session_num = ?
+                ORDER BY s.chronological_seq DESC
+                LIMIT 1
+                """,
+                (session_num,),
+            ).fetchone()
+        if srow is None:
+            return None
+
+        resolved_id = str(srow["session_id"])
+        sess_summary = SessionSummaryRow(
+            session_id=resolved_id,
+            session_num=srow["session_num"],
+            chronological_seq=int(srow["chronological_seq"]),
+            title=srow["title"],
+            started_at_utc=str(srow["started_at_utc"]),
+            ended_at_utc=srow["ended_at_utc"],
+            has_transcript=bool(srow["has_transcript"]),
+            has_obs=bool(srow["has_obs"]),
+            capture_gap_count=int(srow["capture_gap_count"]),
+            segment_count=int(srow["segment_count"]),
+            summary_section_count=int(srow["summary_section_count"]),
+            recap_channel_id=srow["recap_channel_id"],
+            recap_message_id=srow["recap_message_id"],
+        )
+
+        part_rows = con.execute(
+            """
+            SELECT display_name, character_name
+            FROM participants
+            WHERE session_id = ?
+            ORDER BY display_name ASC
+            """,
+            (resolved_id,),
+        ).fetchall()
+        scene_rows = con.execute(
+            """
+            SELECT scene_id, session_id, seq, start_us, end_us, location, title, synopsis
+            FROM scenes
+            WHERE session_id = ?
+            ORDER BY seq ASC
+            """,
+            (resolved_id,),
+        ).fetchall()
+        ev_rows = con.execute(
+            """
+            SELECT
+                e.event_id, e.session_id, s.session_num, s.started_at_utc,
+                e.scene_id, sc.title AS scene_title, e.start_us, e.end_us,
+                e.category, e.status, e.summary, e.overlaps_gap,
+                e.confidence, e.review_state, 0.0 AS rank
+            FROM events e
+            JOIN sessions s ON s.session_id = e.session_id
+            LEFT JOIN scenes sc ON sc.scene_id = e.scene_id
+            WHERE e.session_id = ?
+            ORDER BY COALESCE(e.start_us, 0) ASC, e.event_id ASC
+            """,
+            (resolved_id,),
+        ).fetchall()
+        events = tuple(_hydrate_event_hits(con, ev_rows))
+        warn_rows = con.execute(
+            """
+            SELECT warning_id, source_kind, warning_type, detail, start_us, end_us
+            FROM source_warnings
+            WHERE session_id = ?
+            ORDER BY warning_id ASC
+            """,
+            (resolved_id,),
+        ).fetchall()
+        sum_rows = con.execute(
+            """
+            SELECT ss.section_id, ss.session_id, s.session_num, s.started_at_utc,
+                   ss.style_id, ss.style_name, ss.heading, ss.body, ss.is_edited
+            FROM summary_sections ss
+            JOIN sessions s ON s.session_id = ss.session_id
+            WHERE ss.session_id = ?
+            ORDER BY ss.seq ASC
+            """,
+            (resolved_id,),
+        ).fetchall()
+
+    return SessionOverviewResult(
+        session=sess_summary,
+        stopping_point=srow["stopping_point"],
+        participants=tuple((str(p["display_name"]), p["character_name"]) for p in part_rows),
+        scenes=tuple(
+            SceneRow(
+                scene_id=str(sc["scene_id"]),
+                session_id=str(sc["session_id"]),
+                session_num=sess_summary.session_num,
+                seq=int(sc["seq"]),
+                start_us=int(sc["start_us"]),
+                end_us=int(sc["end_us"]),
+                start_ts=format_timestamp_us(int(sc["start_us"])),
+                end_ts=format_timestamp_us(int(sc["end_us"])),
+                location=str(sc["location"]),
+                title=str(sc["title"]),
+                synopsis=str(sc["synopsis"]),
+            )
+            for sc in scene_rows
+        ),
+        events=events,
+        warnings=tuple(
+            WarningItem(
+                warning_id=str(w["warning_id"]),
+                source_kind=str(w["source_kind"]),
+                warning_type=str(w["warning_type"]),
+                detail=str(w["detail"]),
+                start_us=w["start_us"],
+                end_us=w["end_us"],
+            )
+            for w in warn_rows
+        ),
+        summary_sections=tuple(
+            SummaryHit(
+                section_id=str(ss["section_id"]),
+                session_id=str(ss["session_id"]),
+                session_num=ss["session_num"],
+                started_at_utc=str(ss["started_at_utc"]),
+                style_id=str(ss["style_id"]),
+                style_name=str(ss["style_name"]),
+                heading=str(ss["heading"]),
+                body=str(ss["body"]),
+                is_edited=bool(ss["is_edited"]),
+                rank=0.0,
+            )
+            for ss in sum_rows
+        ),
+    )
+
+
+def get_evidence_segments(
+    con: sqlite3.Connection,
+    segment_ids: Sequence[str],
+) -> list[TranscriptSegment]:
+    """Fetch exact transcript_segments rows by segment_id, ordered by session and seq."""
+    cleaned = [sid.strip() for sid in segment_ids if sid.strip()]
+    if not cleaned:
+        return []
+    placeholders = ",".join("?" for _ in cleaned)
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        rows = con.execute(
+            f"""
+            SELECT ts.segment_id, ts.session_id, s.session_num, ts.source_kind,
+                   ts.seq, ts.start_us, ts.end_us, ts.participant_id,
+                   ts.speaker_label, ts.text
+            FROM transcript_segments ts
+            JOIN sessions s ON s.session_id = ts.session_id
+            WHERE ts.segment_id IN ({placeholders})
+            ORDER BY s.chronological_seq ASC, ts.seq ASC
+            """,
+            cleaned,
+        ).fetchall()
+    return [
+        TranscriptSegment(
+            segment_id=str(r["segment_id"]),
+            session_id=str(r["session_id"]),
+            session_num=r["session_num"],
+            source_kind=str(r["source_kind"]),
+            seq=int(r["seq"]),
+            start_us=int(r["start_us"]),
+            end_us=int(r["end_us"]),
+            start_ts=format_timestamp_us(int(r["start_us"])),
+            end_ts=format_timestamp_us(int(r["end_us"])),
+            participant_id=str(r["participant_id"]),
+            speaker_label=str(r["speaker_label"]),
+            text=str(r["text"]),
+        )
+        for r in rows
+    ]

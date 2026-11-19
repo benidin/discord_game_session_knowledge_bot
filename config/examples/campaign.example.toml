@@ -28,3 +28,9 @@ from_session = 25
 [session_overrides."session-2099-01-08T19-00-00-000Z"]
 session_num = 1
 title = "The Broken Lantern"
+
+# Optional offline OpenRouter ZDR extraction overrides (Stage 2):
+# [extraction]
+# model = "google/gemini-3.8-flash"
+# reasoning_effort = "low"
+# max_output_tokens = 8192

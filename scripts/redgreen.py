@@ -24,13 +24,18 @@ PY = sys.executable
 OV = "src/session_bot/ingest/overrides.py"
 TR = "src/session_bot/ingest/transcription_reader.py"
 BLD = "src/session_bot/ingest/builder.py"
+EXT = "src/session_bot/ingest/extractor.py"
 CLI = "src/session_bot/ingest/__main__.py"
 CORP = "src/session_bot/knowledge/corpus.py"
 RET = "src/session_bot/knowledge/retrieval.py"
+OR = "src/session_bot/providers/openrouter.py"
 
 TC = "tests/test_campaign_config.py::"
 TT = "tests/test_transcription_reader.py::"
 TB = "tests/test_corpus_build_and_search.py::"
+TOR = "tests/test_openrouter_provider.py::"
+TE = "tests/test_extractor.py::"
+TS2 = "tests/test_stage2_archive_and_snapshot.py::"
 BAD_CFG = f"{TC}test_unsafe_or_malformed_campaign_configs_are_rejected"
 FAIL_OPEN = f"{TB}test_open_corpus_fails_closed_on_tamper_or_policy_violation"
 
@@ -253,6 +258,103 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
         'now_utc = built_at_utc or dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")',
         'now_utc = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")',
         [f"{TB}test_build_corpus_is_byte_for_byte_deterministic"],
+    ),
+    (
+        OR,
+        '"provider": dict(PROVIDER_PREFERENCES),',
+        '"provider": {},',
+        [f"{TOR}test_request_body_hardcodes_zdr_and_optional_parameters"],
+    ),
+    (
+        OR,
+        'text=text,\n        input_tokens=_int_count("prompt_tokens"),',
+        'text=text,\n        input_tokens=None,',
+        [f"{TOR}test_openrouter_provider_parses_usage_and_never_logs_bodies"],
+    ),
+    (
+        OR,
+        "if status in _BILLING_REFUSED_STATUSES:",
+        "if False:",
+        [
+            f"{TOR}test_openrouter_provider_classifies_http_errors[402-headers0-expected_flags0]",
+            f"{TOR}test_openrouter_provider_classifies_http_errors[401-headers1-expected_flags1]",
+        ],
+    ),
+    (
+        OR,
+        "if status == 429:",
+        "if False:",
+        [
+            f"{TOR}test_openrouter_provider_classifies_http_errors[429-headers2-expected_flags2]",
+        ],
+    ),
+    (
+        OR,
+        "if status >= 500:",
+        "if False:",
+        [
+            f"{TOR}test_openrouter_provider_classifies_http_errors[503-headers3-expected_flags3]",
+        ],
+    ),
+    (
+        OR,
+        "except (aiohttp.ClientError, TimeoutError):",
+        "except aiohttp.ClientConnectorError:",
+        [f"{TOR}test_openrouter_provider_handles_timeout_as_ambiguous_retryable"],
+    ),
+    (
+        EXT,
+        "if detected is not None and detected in chapters:",
+        "if False:",
+        [f"{TE}test_campaign_names_aid_prioritizes_level_and_never_leaks_unvisited_entities"],
+    ),
+    (
+        EXT,
+        "if s_str not in seg_map:\n                raise ExtractionValidationError(\n                    f\"events[{idx}] cites unknown segment_id {s_str!r}\"",
+        "if False:\n                raise ExtractionValidationError(\n                    f\"events[{idx}] cites unknown segment_id {s_str!r}\"",
+        [f"{TE}test_extractor_rejects_unknown_segment_ids_and_supports_single_repair"],
+    ),
+    (
+        EXT,
+        "if not force and sidecar_path.is_file():",
+        "if False:",
+        [f"{TE}test_extractor_incremental_cache_chunking_and_gap_overlap"],
+    ),
+    (
+        EXT,
+        "if exc.billing_refused or not exc.retryable or attempt >= MAX_TRANSIENT_RETRIES:",
+        "if attempt >= MAX_TRANSIENT_RETRIES:",
+        [f"{TE}test_extractor_stops_immediately_on_billing_refusal"],
+    ),
+    (
+        EXT,
+        '("confirmed" in statuses and "rejected" in statuses)',
+        "False",
+        [f"{TE}test_review_report_highlights_gaps_uncertain_rulings_and_conflicts"],
+    ),
+    (
+        OV,
+        "if raw_effort not in _VALID_REASONING_EFFORTS:",
+        "if False:",
+        [f"{TS2}test_campaign_extraction_config_and_event_overrides_validation"],
+    ),
+    (
+        BLD,
+        'if status in ("superseded", "rejected") or ev.quest_effect in (',
+        "if False and (",
+        [f"{TS2}test_backfill_chronological_snapshot_and_non_destructive_overrides"],
+    ),
+    (
+        BLD,
+        'if suffix.startswith("T") and suffix[1:].isdigit() and suffix in seg_by_suffix:',
+        "if False:",
+        [f"{TS2}test_pinning_session_num_after_extraction_remaps_segments_and_rejects_bad_ids"],
+    ),
+    (
+        RET,
+        'if status is not None:\n        filters.append("AND e.status = ?")',
+        'if False:\n        filters.append("AND e.status = ?")',
+        [f"{TS2}test_stage2_retrieval_operations_and_cli_benchmark"],
     ),
 ]
 

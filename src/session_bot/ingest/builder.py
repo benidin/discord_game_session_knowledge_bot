@@ -8,12 +8,19 @@ import json
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from session_bot.ingest.extractor import (
+    SessionExtraction,
+    load_sidecars_from_dir,
+    warning_overlaps_range,
+)
 from session_bot.ingest.overrides import (
     CampaignConfig,
+    EntityOverride,
     OverridesConfig,
     resolve_character_name,
     slugify_id,
@@ -29,6 +36,7 @@ from session_bot.knowledge.schema import (
     POLICY_VERSION,
     SCHEMA_DDL,
     SCHEMA_VERSION,
+    session_prefix,
 )
 
 WINDOW_US = 75_000_000
@@ -61,6 +69,9 @@ class BuildStats:
     excluded_summary_styles: dict[str, int]
     skipped_session_count: int
     built_at_utc: str
+    scene_count: int = 0
+    event_count: int = 0
+    table_ruling_count: int = 0
 
 
 def format_timestamp_us(us: int) -> str:
@@ -161,10 +172,7 @@ def build_passages(
 
 
 def _session_prefix(session_num: int | None, session_id: str, duplicate_nums: set[int]) -> str:
-    if session_num is not None and session_num not in duplicate_nums:
-        return f"S{session_num}"
-    short = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:8]
-    return f"SID-{short}"
+    return session_prefix(session_num, session_id, duplicate_nums)
 
 
 def _resolved_sessions(
@@ -218,6 +226,8 @@ def build_corpus(
     out_path: Path,
     *,
     overrides: OverridesConfig | None = None,
+    extracted_dir: Path | None = None,
+    sidecars: Mapping[str, SessionExtraction] | None = None,
     overwrite: bool = False,
     built_at_utc: str | None = None,
 ) -> BuildStats:
@@ -229,6 +239,18 @@ def build_corpus(
             raise BuildError(f"disallowed style {style!r} in allowed_summary_styles")
     if out_path.exists() and not overwrite:
         raise BuildError(f"{out_path} already exists; pass overwrite=True or use a new path")
+
+    loaded_sidecars: dict[str, SessionExtraction] = {}
+    if sidecars is not None:
+        loaded_sidecars = dict(sidecars)
+    elif extracted_dir is not None:
+        loaded_sidecars = load_sidecars_from_dir(extracted_dir)
+    for sid, ext in loaded_sidecars.items():
+        if ext.campaign_id != config.campaign_id:
+            raise BuildError(
+                f"sidecar for {sid} belongs to campaign {ext.campaign_id!r}, "
+                f"expected {config.campaign_id!r}"
+            )
 
     extra_ov = overrides.sessions if overrides is not None else None
     discovery = discover_sessions(config, extra_session_overrides=extra_ov)
@@ -262,6 +284,7 @@ def build_corpus(
             con,
             config=config,
             overrides=overrides,
+            sidecars=loaded_sidecars,
             sessions=sessions,
             duplicate_nums=duplicate_nums,
             built_at_utc=now_utc,
@@ -328,7 +351,41 @@ def build_corpus(
         excluded_summary_styles=dict(sorted(excluded_totals.items())),
         skipped_session_count=len(discovery.skipped),
         built_at_utc=now_utc,
+        scene_count=counts["scenes"],
+        event_count=counts["events"],
+        table_ruling_count=counts["table_rulings"],
     )
+
+
+def _merge_session_num_range(
+    cur_first: int | None,
+    cur_last: int | None,
+    session_num: int | None,
+) -> tuple[int | None, int | None]:
+    if session_num is None:
+        return cur_first, cur_last
+    nxt_first = session_num if cur_first is None else min(cur_first, session_num)
+    nxt_last = session_num if cur_last is None else max(cur_last, session_num)
+    return nxt_first, nxt_last
+
+
+def _resolve_sidecar_segment_id(
+    raw_sid: str,
+    *,
+    session_id: str,
+    valid_seg_ids: set[str],
+    seg_by_suffix: dict[str, tuple[str, int, int, str]],
+) -> tuple[str, int, int, str]:
+    """Resolve a sidecar segment ID against the built session segments, supporting pins."""
+    if raw_sid in valid_seg_ids:
+        suffix = raw_sid.rsplit("-", 1)[-1]
+        if suffix in seg_by_suffix:
+            return seg_by_suffix[suffix]
+    if "-" in raw_sid:
+        suffix = raw_sid.rsplit("-", 1)[-1]
+        if suffix.startswith("T") and suffix[1:].isdigit() and suffix in seg_by_suffix:
+            return seg_by_suffix[suffix]
+    raise BuildError(f"sidecar for {session_id} cites unknown segment_id {raw_sid!r}")
 
 
 def _populate(
@@ -336,6 +393,7 @@ def _populate(
     *,
     config: CampaignConfig,
     overrides: OverridesConfig | None,
+    sidecars: Mapping[str, SessionExtraction],
     sessions: list[DiscoveredSession],
     duplicate_nums: set[int],
     built_at_utc: str,
@@ -376,11 +434,19 @@ def _populate(
 
     pc_session_nums: dict[str, list[int]] = {}
     sess_overrides = overrides.sessions if overrides is not None else {}
+    session_prefixes: dict[str, str] = {}
+    session_seg_lookup: dict[str, tuple[set[str], dict[str, tuple[str, int, int, str]]]] = {}
 
     for cseq, sess in enumerate(sessions, start=1):
         prefix = _session_prefix(sess.session_num, sess.session_id, duplicate_nums)
+        session_prefixes[sess.session_id] = prefix
         ov = sess_overrides.get(sess.session_id)
-        stopping_point = ov.stopping_point if ov is not None else None
+        ext = sidecars.get(sess.session_id)
+        stopping_point = (
+            ov.stopping_point
+            if ov is not None and ov.stopping_point is not None
+            else (ext.stopping_point if ext is not None and ext.stopping_point else None)
+        )
         capture_gap_count = sum(
             1
             for w in sess.warnings
@@ -445,6 +511,8 @@ def _populate(
         for line in sess.transcript_lines:
             by_kind.setdefault(line.source_kind, []).append(line)
 
+        valid_seg_ids: set[str] = set()
+        seg_by_suffix: dict[str, tuple[str, int, int, str]] = {}
         global_seg_seq = 0
         global_passage_seq = 0
         for kind in ("recorder", "obs"):
@@ -454,7 +522,10 @@ def _populate(
             passage_inputs: list[tuple[int, int, int, str, str]] = []
             for line in kind_lines:
                 global_seg_seq += 1
-                seg_id = f"{prefix}-T{global_seg_seq:04d}"
+                suffix = f"T{global_seg_seq:04d}"
+                seg_id = f"{prefix}-{suffix}"
+                valid_seg_ids.add(seg_id)
+                seg_by_suffix[suffix] = (seg_id, line.start_us, line.end_us, line.source_kind)
                 char = char_by_pid.get(line.participant_id)
                 speaker_label = (
                     f"{line.speaker_label} ({char})"
@@ -505,6 +576,8 @@ def _populate(
                     (pid, sess.session_id, kind, ptext),
                 )
                 passage_count += 1
+
+        session_seg_lookup[sess.session_id] = (valid_seg_ids, seg_by_suffix)
 
         # Warnings
         for wseq, warn in enumerate(sess.warnings, start=1):
@@ -560,9 +633,13 @@ def _populate(
                 )
                 summary_section_count += 1
 
-    # Seed entities & aliases from campaign.toml [[players]] and overrides.toml [[entities]]
+    # Seed & merge entities: campaign.toml [[players]], overrides.toml [[entities]], and sidecars.
     entities_map: dict[str, tuple[str, str, str, int | None, int | None]] = {}
     aliases_set: dict[str, set[tuple[str, str]]] = {}
+    pc_lookup: dict[str, str] = {}
+    name_kind_lookup: dict[tuple[str, str], str] = {}
+    replaces_lookup: dict[str, str] = {}
+    override_by_id: dict[str, EntityOverride] = {}
 
     for pm in config.players:
         eid = f"pc-{slugify_id(pm.character_name)}"
@@ -572,35 +649,111 @@ def _populate(
         desc = f"Player character ({pm.display_name})" if pm.display_name else "Player character"
         entities_map[eid] = ("pc", pm.character_name, desc, first_num, last_num)
         bucket = aliases_set.setdefault(eid, set())
+        pc_lookup[pm.character_name.casefold()] = eid
+        name_kind_lookup[("pc", pm.character_name.casefold())] = eid
         if pm.display_name:
             bucket.add((pm.display_name, "player_name"))
+            pc_lookup.setdefault(pm.display_name.casefold(), eid)
         for alias in pm.aliases:
             bucket.add((alias, "spelling"))
+            pc_lookup.setdefault(alias.casefold(), eid)
 
     if overrides is not None:
-        for ent in overrides.entities:
-            existing = entities_map.get(ent.entity_id)
+        for ov_ent in overrides.entities:
+            override_by_id[ov_ent.entity_id] = ov_ent
+            existing = entities_map.get(ov_ent.entity_id)
             first_num = (
-                ent.first_session_num
-                if ent.first_session_num is not None
+                ov_ent.first_session_num
+                if ov_ent.first_session_num is not None
                 else (existing[3] if existing else None)
             )
             last_num = (
-                ent.last_session_num
-                if ent.last_session_num is not None
+                ov_ent.last_session_num
+                if ov_ent.last_session_num is not None
                 else (existing[4] if existing else None)
             )
-            desc = ent.short_description or (existing[2] if existing else "")
-            entities_map[ent.entity_id] = (
-                ent.kind,
-                ent.canonical_name,
+            desc = ov_ent.short_description or (existing[2] if existing else "")
+            entities_map[ov_ent.entity_id] = (
+                ov_ent.kind,
+                ov_ent.canonical_name,
                 desc,
                 first_num,
                 last_num,
             )
-            bucket = aliases_set.setdefault(ent.entity_id, set())
-            for al in ent.aliases:
+            name_kind_lookup[(ov_ent.kind, ov_ent.canonical_name.casefold())] = ov_ent.entity_id
+            replaces_lookup[ov_ent.canonical_name.casefold()] = ov_ent.entity_id
+            replaces_lookup[ov_ent.entity_id.casefold()] = ov_ent.entity_id
+            for rep in ov_ent.replaces:
+                replaces_lookup[rep.casefold()] = ov_ent.entity_id
+            bucket = aliases_set.setdefault(ov_ent.entity_id, set())
+            for al in ov_ent.aliases:
                 bucket.add((al.alias, al.alias_kind))
+                replaces_lookup.setdefault(al.alias.casefold(), ov_ent.entity_id)
+
+    session_entity_map: dict[tuple[str, str], str] = {}
+    for cseq, sess in enumerate(sessions, start=1):
+        ext = sidecars.get(sess.session_id)
+        if ext is None:
+            continue
+        for ent in ext.entities:
+            candidate_keys = [
+                ent.canonical_name.casefold(),
+                f"{ent.kind}-{slugify_id(ent.canonical_name)}".casefold(),
+                *(al.alias.casefold() for al in ent.aliases),
+            ]
+            target_eid: str | None = None
+            for ck in candidate_keys:
+                if ck in replaces_lookup:
+                    target_eid = replaces_lookup[ck]
+                    break
+            if target_eid is None and ent.kind == "pc":
+                for ck in candidate_keys:
+                    if ck in pc_lookup:
+                        target_eid = pc_lookup[ck]
+                        break
+            if target_eid is None:
+                target_eid = name_kind_lookup.get((ent.kind, ent.canonical_name.casefold()))
+            if target_eid is None:
+                base_eid = f"{ent.kind}-{slugify_id(ent.canonical_name)}"
+                target_eid = base_eid
+                if target_eid in entities_map and entities_map[target_eid][0] != ent.kind:
+                    target_eid = f"{base_eid}-{cseq}"
+
+            existing = entities_map.get(target_eid)
+            ov_ent_match = override_by_id.get(target_eid)
+            if existing is None:
+                first_num, last_num = _merge_session_num_range(None, None, sess.session_num)
+                entities_map[target_eid] = (
+                    ent.kind,
+                    ent.canonical_name,
+                    ent.short_description,
+                    first_num,
+                    last_num,
+                )
+            else:
+                e_kind, e_name, e_desc, e_first, e_last = existing
+                m_first, m_last = _merge_session_num_range(e_first, e_last, sess.session_num)
+                if ov_ent_match is not None:
+                    if ov_ent_match.first_session_num is not None:
+                        m_first = ov_ent_match.first_session_num
+                    if ov_ent_match.last_session_num is not None:
+                        m_last = ov_ent_match.last_session_num
+                new_desc = (
+                    e_desc
+                    if (ov_ent_match is not None and ov_ent_match.short_description)
+                    or len(e_desc) >= len(ent.short_description)
+                    else ent.short_description
+                )
+                entities_map[target_eid] = (e_kind, e_name, new_desc, m_first, m_last)
+
+            name_kind_lookup.setdefault((ent.kind, ent.canonical_name.casefold()), target_eid)
+            bucket = aliases_set.setdefault(target_eid, set())
+            if ent.canonical_name.casefold() != entities_map[target_eid][1].casefold():
+                bucket.add((ent.canonical_name, "asr_variant" if ent.uncertain else "spelling"))
+            for al_ext in ent.aliases:
+                if al_ext.alias.casefold() != entities_map[target_eid][1].casefold():
+                    bucket.add((al_ext.alias, al_ext.alias_kind))
+            session_entity_map[(sess.session_id, ent.local_id)] = target_eid
 
     for eid in sorted(entities_map):
         kind, canonical_name, desc, first_num, last_num = entities_map[eid]
@@ -628,10 +781,301 @@ def _populate(
             (eid, canonical_name, joined_aliases, desc),
         )
 
+    # Populate extracted scenes, events, event_entities, event_evidence, events_fts,
+    # and compute rolling chronological campaign_snapshot.
+    scene_count = 0
+    event_count = 0
+    table_ruling_count = 0
+    event_overrides = overrides.events if overrides is not None else {}
+
+    snap_location = ""
+    snap_objective = ""
+    active_threads: dict[str, dict[str, Any]] = {}
+    faction_standings: dict[str, dict[str, Any]] = {}
+    active_house_rules: list[dict[str, Any]] = []
+    outstanding_items: list[dict[str, Any]] = []
+
+    for sess in sessions:
+        prefix = session_prefixes[sess.session_id]
+        ov_sess = sess_overrides.get(sess.session_id)
+        ext = sidecars.get(sess.session_id)
+
+        if ov_sess is not None and ov_sess.stopping_point:
+            snap_objective = ov_sess.stopping_point
+        elif ext is not None:
+            if ext.immediate_objective:
+                snap_objective = ext.immediate_objective
+            elif ext.stopping_point:
+                snap_objective = ext.stopping_point
+            if ext.party_location:
+                snap_location = ext.party_location
+
+        if ext is None:
+            continue
+
+        valid_seg_ids, seg_by_suffix = session_seg_lookup[sess.session_id]
+        scene_lookup: dict[int, tuple[str, str, str]] = {}
+        for sc in sorted(ext.scenes, key=lambda item: item.seq):
+            scene_id = f"{prefix}-SC{sc.seq:02d}"
+            _, s_start_us, _, _ = _resolve_sidecar_segment_id(
+                sc.start_segment_id,
+                session_id=sess.session_id,
+                valid_seg_ids=valid_seg_ids,
+                seg_by_suffix=seg_by_suffix,
+            )
+            _, _, s_end_us, _ = _resolve_sidecar_segment_id(
+                sc.end_segment_id,
+                session_id=sess.session_id,
+                valid_seg_ids=valid_seg_ids,
+                seg_by_suffix=seg_by_suffix,
+            )
+            con.execute(
+                """
+                INSERT INTO scenes (
+                    scene_id, session_id, seq, start_us, end_us, location, title, synopsis
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    scene_id,
+                    sess.session_id,
+                    sc.seq,
+                    s_start_us,
+                    s_end_us,
+                    sc.location,
+                    sc.title,
+                    sc.synopsis,
+                ),
+            )
+            scene_lookup[sc.seq] = (scene_id, sc.title, sc.synopsis)
+            scene_count += 1
+            if sc.location and not ext.party_location:
+                snap_location = sc.location
+
+        ordered_events = sorted(ext.events, key=lambda item: (item.start_us, item.seq))
+        for ev in ordered_events:
+            event_id = f"{prefix}-E{ev.seq:03d}"
+            ev_ov = event_overrides.get(event_id)
+            if ev_ov is not None and ev_ov.exclude:
+                continue
+
+            resolved_segs = [
+                _resolve_sidecar_segment_id(
+                    raw_sid,
+                    session_id=sess.session_id,
+                    valid_seg_ids=valid_seg_ids,
+                    seg_by_suffix=seg_by_suffix,
+                )
+                for raw_sid in ev.evidence_segment_ids
+            ]
+            if not resolved_segs:
+                raise BuildError(f"event {event_id} has no evidence segments")
+            ev_seg_ids = tuple(dict.fromkeys(item[0] for item in resolved_segs))
+            ev_start_us = min(item[1] for item in resolved_segs)
+            ev_end_us = max(item[2] for item in resolved_segs)
+            ev_source_kinds = {item[3] for item in resolved_segs}
+            overlaps_gap = ev.overlaps_gap or warning_overlaps_range(
+                sess.warnings,
+                start_us=ev_start_us,
+                end_us=ev_end_us,
+                cited_source_kinds=ev_source_kinds,
+            )
+
+            category = ev_ov.category if ev_ov and ev_ov.category else ev.category
+            status = ev_ov.status if ev_ov and ev_ov.status else ev.status
+            summary = ev_ov.summary if ev_ov and ev_ov.summary else ev.summary
+            edited_by_ov = ev_ov is not None and any(
+                (ev_ov.status, ev_ov.category, ev_ov.summary, ev_ov.add_entities)
+            )
+            if ev_ov is not None and ev_ov.review_state is not None:
+                review_state = ev_ov.review_state
+            elif edited_by_ov:
+                review_state = "overridden"
+            elif status == "uncertain" or ev.confidence == "low" or overlaps_gap:
+                review_state = "needs_review"
+            else:
+                review_state = "unreviewed"
+
+            ev_scene_id: str | None = None
+            scene_title = ""
+            scene_synopsis = ""
+            if ev.scene_seq is not None and ev.scene_seq in scene_lookup:
+                ev_scene_id, scene_title, scene_synopsis = scene_lookup[ev.scene_seq]
+
+            con.execute(
+                """
+                INSERT INTO events (
+                    event_id, session_id, scene_id, start_us, end_us, category,
+                    status, summary, overlaps_gap, confidence, review_state
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_id,
+                    sess.session_id,
+                    ev_scene_id,
+                    ev_start_us,
+                    ev_end_us,
+                    category,
+                    status,
+                    summary,
+                    1 if overlaps_gap else 0,
+                    ev.confidence,
+                    review_state,
+                ),
+            )
+            event_count += 1
+            if category == "table_ruling":
+                table_ruling_count += 1
+
+            linked_eids: list[str] = []
+            for local_ref in ev.entity_refs:
+                mapped = session_entity_map.get((sess.session_id, local_ref))
+                if mapped is None:
+                    raise BuildError(
+                        f"event {event_id} references unmapped local entity {local_ref!r}"
+                    )
+                if mapped not in linked_eids:
+                    linked_eids.append(mapped)
+            if ev_ov is not None:
+                for extra_ent in ev_ov.add_entities:
+                    resolved_extra = replaces_lookup.get(extra_ent.casefold(), extra_ent)
+                    if resolved_extra not in entities_map:
+                        raise BuildError(
+                            f"override for {event_id} references unknown entity {extra_ent!r}"
+                        )
+                    if resolved_extra not in linked_eids:
+                        linked_eids.append(resolved_extra)
+
+            for eid in linked_eids:
+                con.execute(
+                    "INSERT INTO event_entities (event_id, entity_id) VALUES (?, ?)",
+                    (event_id, eid),
+                )
+            for sid in ev_seg_ids:
+                con.execute(
+                    "INSERT INTO event_evidence (event_id, segment_id) VALUES (?, ?)",
+                    (event_id, sid),
+                )
+            con.execute(
+                """
+                INSERT INTO events_fts (
+                    event_id, session_id, category, summary, scene_title, scene_synopsis
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (event_id, sess.session_id, category, summary, scene_title, scene_synopsis),
+            )
+
+            # Update rolling chronological campaign_snapshot state from this event.
+            linked_names = [entities_map[eid][1] for eid in linked_eids if eid in entities_map]
+            if category == "location" and status == "confirmed":
+                loc_entities = [
+                    entities_map[eid][1]
+                    for eid in linked_eids
+                    if eid in entities_map and entities_map[eid][0] == "location"
+                ]
+                snap_location = loc_entities[0] if loc_entities else summary
+            if (
+                category == "stopping_point"
+                and status == "confirmed"
+                and not (ov_sess is not None and ov_sess.stopping_point)
+            ):
+                snap_objective = summary
+
+            quest_eids = [
+                eid
+                for eid in linked_eids
+                if eid in entities_map and entities_map[eid][0] == "quest"
+            ]
+            thread_key = quest_eids[0] if quest_eids else event_id
+            if status in ("superseded", "rejected") or ev.quest_effect in (
+                "completed",
+                "failed",
+            ):
+                if quest_eids:
+                    active_threads.pop(quest_eids[0], None)
+                active_threads.pop(event_id, None)
+            elif status == "unresolved" or (
+                category in ("quest_update", "promise_deal")
+                and ev.quest_effect in ("opened", "updated")
+            ):
+                active_threads[thread_key] = {
+                    "event_id": event_id,
+                    "session_num": sess.session_num,
+                    "category": category,
+                    "status": status,
+                    "summary": summary,
+                    "entities": linked_names,
+                    "overlaps_gap": overlaps_gap,
+                }
+
+            for eid in linked_eids:
+                if eid in entities_map and entities_map[eid][0] == "faction":
+                    faction_standings[eid] = {
+                        "entity_id": eid,
+                        "faction": entities_map[eid][1],
+                        "session_num": sess.session_num,
+                        "event_id": event_id,
+                        "status": status,
+                        "summary": summary,
+                    }
+
+            if category == "table_ruling" and status == "confirmed":
+                active_house_rules.append(
+                    {
+                        "event_id": event_id,
+                        "session_num": sess.session_num,
+                        "summary": summary,
+                        "entities": linked_names,
+                        "overlaps_gap": overlaps_gap,
+                        "evidence_segment_ids": list(ev_seg_ids),
+                    }
+                )
+
+            item_eids = [
+                eid
+                for eid in linked_eids
+                if eid in entities_map and entities_map[eid][0] == "item"
+            ]
+            if status == "unresolved" and (category == "reward_loot" or item_eids):
+                outstanding_items.append(
+                    {
+                        "event_id": event_id,
+                        "session_num": sess.session_num,
+                        "summary": summary,
+                        "entities": linked_names,
+                        "overlaps_gap": overlaps_gap,
+                    }
+                )
+
+    con.execute(
+        """
+        UPDATE campaign_snapshot
+        SET as_of_session_num = ?,
+            party_location = ?,
+            immediate_objective = ?,
+            active_threads_json = ?,
+            faction_standings_json = ?,
+            active_house_rules_json = ?,
+            outstanding_items_json = ?
+        WHERE id = 1
+        """,
+        (
+            latest_num,
+            snap_location,
+            snap_objective,
+            json.dumps(list(active_threads.values())),
+            json.dumps(list(faction_standings.values())),
+            json.dumps(active_house_rules),
+            json.dumps(outstanding_items),
+        ),
+    )
+
     return {
         "segments": segment_count,
         "passages": passage_count,
         "summary_sections": summary_section_count,
         "entities": len(entities_map),
         "warnings": warning_count,
+        "scenes": scene_count,
+        "events": event_count,
+        "table_rulings": table_ruling_count,
     }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 SCHEMA_VERSION = 1
 POLICY_VERSION = 1
 AUDIENCE_PLAYER = "player"
@@ -41,6 +43,56 @@ VALID_ALIAS_KINDS: frozenset[str] = frozenset(
         "title",
     }
 )
+
+VALID_EVENT_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "decision",
+        "discovery",
+        "combat",
+        "npc_interaction",
+        "promise_deal",
+        "reward_loot",
+        "quest_update",
+        "table_ruling",
+        "location",
+        "stopping_point",
+        "fact",
+    }
+)
+
+VALID_EVENT_STATUSES: frozenset[str] = frozenset(
+    {
+        "confirmed",
+        "proposed",
+        "rejected",
+        "rumor_npc_claim",
+        "unresolved",
+        "superseded",
+        "uncertain",
+    }
+)
+
+VALID_CONFIDENCE_LEVELS: frozenset[str] = frozenset({"high", "medium", "low"})
+
+VALID_REVIEW_STATES: frozenset[str] = frozenset(
+    {"unreviewed", "needs_review", "approved", "overridden"}
+)
+
+VALID_QUEST_EFFECTS: frozenset[str] = frozenset(
+    {"none", "opened", "updated", "completed", "failed"}
+)
+
+
+def session_prefix(
+    session_num: int | None,
+    session_id: str,
+    duplicate_nums: set[int] | frozenset[int] = frozenset(),
+) -> str:
+    """Return the deterministic ID prefix for a session (e.g. S73 or SID-<hash8>)."""
+    if session_num is not None and session_num not in duplicate_nums:
+        return f"S{session_num}"
+    short = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:8]
+    return f"SID-{short}"
 
 SCHEMA_DDL = """
 CREATE TABLE corpus_meta (
