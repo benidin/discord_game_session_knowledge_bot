@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -315,6 +316,60 @@ def _parse_events_jsonl(
     return lines, warnings
 
 
+def _parse_iso_utc(raw: str | None) -> dt.datetime:
+    if not raw:
+        return dt.datetime.min.replace(tzinfo=dt.UTC)
+    try:
+        parsed = dt.datetime.fromisoformat(raw)
+    except ValueError:
+        return dt.datetime.min.replace(tzinfo=dt.UTC)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=dt.UTC)
+    return parsed.astimezone(dt.UTC)
+
+
+def _extract_manifest_warnings(
+    manifest: dict[str, Any],
+    *,
+    source_kind: str,
+) -> list[SourceWarning]:
+    warnings: list[SourceWarning] = []
+    raw_events = manifest.get("events")
+    if isinstance(raw_events, list):
+        for ev in raw_events:
+            if isinstance(ev, dict) and _is_coverage_warning(ev):
+                stime = ev.get("sessionTimeUs")
+                warnings.append(
+                    SourceWarning(
+                        source_kind=source_kind,
+                        warning_type=f"capture-{ev.get('type')}",
+                        detail=str(ev.get("detail") or ""),
+                        start_us=stime if type(stime) is int else None,
+                        end_us=stime if type(stime) is int else None,
+                    )
+                )
+    return warnings
+
+
+def _merge_session_override(
+    base: SessionOverride | None,
+    extra: SessionOverride | None,
+) -> SessionOverride | None:
+    if base is None:
+        return extra
+    if extra is None:
+        return base
+    return SessionOverride(
+        session_id=base.session_id,
+        session_num=extra.session_num if extra.session_num is not None else base.session_num,
+        title=extra.title if extra.title is not None else base.title,
+        exclude=base.exclude or extra.exclude,
+        stopping_point=(
+            extra.stopping_point if extra.stopping_point is not None else base.stopping_point
+        ),
+    )
+
+
 def _read_source_transcript(
     source_dir: Path,
     *,
@@ -390,21 +445,7 @@ def _read_source_transcript(
                     completed_participants.add(pid)
         active_runs = completed_runs
 
-    warnings: list[SourceWarning] = []
-    raw_events = manifest.get("events")
-    if isinstance(raw_events, list):
-        for ev in raw_events:
-            if isinstance(ev, dict) and _is_coverage_warning(ev):
-                stime = ev.get("sessionTimeUs")
-                warnings.append(
-                    SourceWarning(
-                        source_kind=source_kind,
-                        warning_type=f"capture-{ev.get('type')}",
-                        detail=str(ev.get("detail") or ""),
-                        start_us=stime if type(stime) is int else None,
-                        end_us=stime if type(stime) is int else None,
-                    )
-                )
+    warnings = _extract_manifest_warnings(manifest, source_kind=source_kind)
 
     lines, line_warnings = _parse_events_jsonl(
         events_path,
@@ -483,7 +524,7 @@ def _read_discord_post(run_dir: Path) -> tuple[str | None, str | None, str | Non
         completed.append((ts, channel_id, first_msg))
     if not completed:
         return None, None, None, posts_path
-    completed.sort(key=lambda item: item[0], reverse=True)
+    completed.sort(key=lambda item: _parse_iso_utc(item[0]), reverse=True)
     ts, channel_id, msg_id = completed[0]
     return channel_id, msg_id, ts, posts_path
 
@@ -498,7 +539,7 @@ def _read_summaries(
         return [], {}, []
 
     allowed_set = set(allowed_styles)
-    best_by_style: dict[str, tuple[tuple[str, str], SummaryArtifact, list[Path]]] = {}
+    best_by_style: dict[str, tuple[tuple[dt.datetime, str], SummaryArtifact, list[Path]]] = {}
     excluded_counts: dict[str, int] = {}
 
     for run_dir in sorted(extended_dir.iterdir(), key=lambda p: p.name):
@@ -572,7 +613,7 @@ def _read_summaries(
         files = [run_json_path, chosen_path]
         if posts_path is not None:
             files.append(posts_path)
-        sort_key = (completed_at or created_at, run_dir.name)
+        sort_key = (_parse_iso_utc(completed_at or created_at), run_dir.name)
         existing = best_by_style.get(style_id)
         if existing is None or sort_key > existing[0]:
             best_by_style[style_id] = (sort_key, artifact, files)
@@ -606,7 +647,7 @@ def _select_recap_link(summaries: list[SummaryArtifact]) -> tuple[str | None, st
         return None, None
     recaps = [s for s in with_posts if "recap" in s.style_id.lower()]
     pool = recaps or with_posts
-    pool.sort(key=lambda s: (s.recap_completed_at or "", s.style_id), reverse=True)
+    pool.sort(key=lambda s: (_parse_iso_utc(s.recap_completed_at), s.style_id), reverse=True)
     return pool[0].recap_channel_id, pool[0].recap_message_id
 
 
@@ -654,8 +695,9 @@ def discover_sessions(
                 "exclude the unwanted folder via exclude_directories in campaign.toml"
             )
 
-        override = (extra_session_overrides or {}).get(session_id) or config.session_overrides.get(
-            session_id
+        override = _merge_session_override(
+            config.session_overrides.get(session_id),
+            (extra_session_overrides or {}).get(session_id),
         )
         if override is not None and override.exclude:
             skipped.append(
@@ -732,6 +774,8 @@ def discover_sessions(
         if obs_data is not None:
             _, _, o_lines, o_warnings, _, o_files = obs_data
             if primary is None:
+                hashed_files.append(entry / "manifest.json")
+                all_warnings.extend(_extract_manifest_warnings(manifest, source_kind="recorder"))
                 all_warnings.append(
                     SourceWarning(
                         source_kind="obs",

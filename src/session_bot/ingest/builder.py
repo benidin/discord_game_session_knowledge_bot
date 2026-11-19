@@ -256,6 +256,7 @@ def build_corpus(
 
     con = sqlite3.connect(tmp_path)
     try:
+        con.execute("PRAGMA foreign_keys = ON")
         con.executescript(SCHEMA_DDL)
         counts = _populate(
             con,
@@ -266,6 +267,9 @@ def build_corpus(
             built_at_utc=now_utc,
         )
         con.commit()
+        fk_violations = con.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_violations:
+            raise BuildError(f"SQLite foreign key check failed: {fk_violations[0]}")
         con.execute("PRAGMA optimize")
         con.execute("VACUUM")
         check = con.execute("PRAGMA integrity_check").fetchone()

@@ -32,9 +32,13 @@ def _parse_timestamp_us(raw: str) -> int:
     parts = stripped.split(":")
     if len(parts) == 2:
         minutes, seconds = int(parts[0]), int(parts[1])
+        if minutes < 0 or seconds < 0:
+            raise ValueError(f"invalid negative timestamp {raw!r}")
         return (minutes * 60 + seconds) * 1_000_000
     if len(parts) == 3:
         hours, minutes, seconds = int(parts[0]), int(parts[1]), int(parts[2])
+        if hours < 0 or minutes < 0 or seconds < 0:
+            raise ValueError(f"invalid negative timestamp {raw!r}")
         return (hours * 3600 + minutes * 60 + seconds) * 1_000_000
     raise ValueError(f"invalid timestamp {raw!r} (expected microseconds or [HH:]MM:SS)")
 
@@ -106,6 +110,8 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 
 def _cmd_search(args: argparse.Namespace) -> int:
+    if args.limit < 1:
+        raise ValueError("--limit must be >= 1")
     con, info = open_corpus(Path(args.corpus))
     try:
         entities = resolve_entities(con, args.query, limit=args.limit)

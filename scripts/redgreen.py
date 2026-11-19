@@ -206,6 +206,54 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
         'p_build.set_defaults(func=lambda _a: 1)',
         [f"{TB}test_cli_build_inspect_search_context_end_to_end"],
     ),
+    (
+        TR,
+        'hashed_files.append(entry / "manifest.json")',
+        "pass",
+        [f"{TT}test_obs_only_source_hash_and_parent_manifest_warnings"],
+    ),
+    (
+        TR,
+        "sort_key = (_parse_iso_utc(completed_at or created_at), run_dir.name)",
+        "sort_key = (completed_at or created_at, run_dir.name)",
+        [f"{TT}test_iso8601_fractional_seconds_timestamp_sorting"],
+    ),
+    (
+        RET,
+        "bm25(summaries_fts, 0.0, 0.0, 0.0, 2.0, 1.0) AS rank",
+        "bm25(summaries_fts, 2.0, 1.0) AS rank",
+        [f"{TB}test_bm25_column_weights_rank_heading_and_canonical_name_higher"],
+    ),
+    (
+        TR,
+        "exclude=base.exclude or extra.exclude,",
+        "exclude=extra.exclude,",
+        [f"{TB}test_session_overrides_merge_field_by_field"],
+    ),
+    (
+        RET,
+        "SELECT DISTINCT e.entity_id",
+        "SELECT e.entity_id",
+        [f"{TB}test_resolve_entities_distinct_before_limit_and_unicode_word_re"],
+    ),
+    (
+        CORP,
+        'if manifest.get("schema_version") != SCHEMA_VERSION:',
+        "if False:",
+        [f"{TB}test_open_corpus_rejects_corrupt_meta_and_manifest_mismatch"],
+    ),
+    (
+        CLI,
+        "if args.limit < 1:",
+        "if False:",
+        [f"{TB}test_retrieval_edge_cases_limits_obs_warnings_and_negative_cli_ts"],
+    ),
+    (
+        BLD,
+        'now_utc = built_at_utc or dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")',
+        'now_utc = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")',
+        [f"{TB}test_build_corpus_is_byte_for_byte_deterministic"],
+    ),
 ]
 
 BAD_RED = (

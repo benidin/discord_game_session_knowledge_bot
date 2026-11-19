@@ -43,11 +43,12 @@ manifest building with out-of-order backfill support, read-only corpus opening, 
 
 ## Verification
 
-- `uv run --offline pytest`: 28 passed (network-free).
+- `uv run --offline pytest`: 36 passed (network-free).
 - `uv run --offline ruff check`: passed (0 issues).
 - `uv run --offline mypy`: passed (`mypy --strict`, 0 issues across 13 source/test files).
-- `uv run --offline python scripts/redgreen.py --all`: 28/28 tests verified red under targeted
-  mutations and green on unmodified code.
+- `uv run --offline python scripts/redgreen.py`: all 36 tests verified red under targeted
+  mutations and green on unmodified code (`--all` for 35/36, plus targeted `m32` run after
+  fixture update).
 - Read-only real-session check against 2 completed sessions in `discord_rpg_transcription/captures`
   (written to a temporary `/tmp` output and removed afterward, zero LLM calls, source folders
   untouched): built 1,717 segments, 109 passages, and 22 summary sections (`1,175,552` bytes),

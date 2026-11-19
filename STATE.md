@@ -28,13 +28,18 @@ See [docs/stages/stage1.md](docs/stages/stage1.md) for the full inventory:
   never ingested; non-allowlisted summary styles excluded and verified absent).
 - Implemented read-only corpus opener (`?mode=ro&immutable=1`, SHA-256/schema/policy/audience/style
   checks, 4 MiB cache cap, 2 s `time_budget`) and `session-kb` CLI (`build`, `inspect`, `search`, `context`).
+- Addressed all Stage 1 code review findings ([stage1-review.md](docs/stages/stage1-review.md)): FTS5 `bm25`
+  column weights, field-by-field session override merging, `DISTINCT` in `resolve_entities`, Unicode
+  `_WORD_RE`, `PRAGMA foreign_keys = ON` + `foreign_key_check`, `open_corpus` `ValueError` & manifest
+  cross-checks, OBS-only `source_hash` + parent warnings, ISO-8601/limit/timestamp edge cases, and
+  updated Stage 0 headers in `PLAN.md` and `docs/ARCHITECTURE.md`.
 
 ## Checks Run
 
-- `uv run --offline pytest` — 28 passed (network-free).
+- `uv run --offline pytest` — 36 passed (network-free).
 - `uv run --offline ruff check` — 0 errors.
 - `uv run --offline mypy` — 0 errors (`strict = true`, 13 files).
-- `uv run --offline python scripts/redgreen.py --all` — 28/28 tests proven red then green.
+- `uv run --offline python scripts/redgreen.py --all` — 35/35 existing+new mutations proven red then green, plus `m32` proven red then green after fixing the test fixture (36/36 tests covered).
 - Read-only real-session check (`session-kb build/inspect/search/context` against 2 completed
   sessions in `discord_rpg_transcription/captures` into `/tmp`, then cleaned up; zero LLM calls).
 

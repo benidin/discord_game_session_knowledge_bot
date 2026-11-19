@@ -10,7 +10,7 @@ from session_bot.ingest.builder import format_timestamp_us
 from session_bot.knowledge.corpus import time_budget
 
 DEFAULT_QUERY_BUDGET_SECONDS = 2.0
-_WORD_RE = re.compile(r"[A-Za-z0-9']+")
+_WORD_RE = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
 
 @dataclass(frozen=True)
@@ -178,6 +178,7 @@ def resolve_entities(
     limit: int = 10,
 ) -> list[EntityHit]:
     """Resolve canonical entities via trigram FTS5 plus exact/substring alias fallback."""
+    limit = max(1, limit)
     cleaned = query.strip()
     if not cleaned:
         return []
@@ -188,7 +189,7 @@ def resolve_entities(
         # 1. Exact case-insensitive match on canonical_name or entity_aliases
         exact_rows = con.execute(
             """
-            SELECT e.entity_id
+            SELECT DISTINCT e.entity_id
             FROM entities e
             LEFT JOIN entity_aliases a ON a.entity_id = e.entity_id
             WHERE LOWER(e.canonical_name) = LOWER(?) OR LOWER(a.alias) = LOWER(?)
@@ -211,7 +212,7 @@ def resolve_entities(
                 SELECT entity_id
                 FROM entities_fts
                 WHERE entities_fts MATCH ?
-                ORDER BY bm25(entities_fts, 3.0, 2.5, 1.0)
+                ORDER BY bm25(entities_fts, 0.0, 3.0, 2.5, 1.0)
                 LIMIT ?
                 """,
                 (tri, limit),
@@ -295,6 +296,7 @@ def search_summaries(
     limit: int = 8,
 ) -> list[SummaryHit]:
     """Search allowlisted summary sections via porter FTS5."""
+    limit = max(1, limit)
     session_filter = "AND s.session_num = ?" if session_num is not None else ""
     sql = f"""
         SELECT
@@ -307,7 +309,7 @@ def search_summaries(
             ss.heading,
             ss.body,
             ss.is_edited,
-            bm25(summaries_fts, 2.0, 1.0) AS rank
+            bm25(summaries_fts, 0.0, 0.0, 0.0, 2.0, 1.0) AS rank
         FROM summaries_fts
         JOIN summary_sections ss ON ss.section_id = summaries_fts.section_id
         JOIN sessions s ON s.session_id = ss.session_id
@@ -345,6 +347,7 @@ def search_transcript(
     limit: int = 10,
 ) -> list[PassageHit]:
     """Search windowed transcript passages via porter FTS5."""
+    limit = max(1, limit)
     filters: list[str] = []
     tail_items: list[object] = []
     if session_num is not None:
@@ -451,18 +454,24 @@ def get_transcript_context(
             seg_params,
         ).fetchall()
 
+        warn_kind_clause = "AND source_kind = ?" if source_kind is not None else ""
+        warn_params: tuple[object, ...] = (
+            (resolved_id, win_end, win_start, source_kind)
+            if source_kind is not None
+            else (resolved_id, win_end, win_start)
+        )
         warn_rows = con.execute(
-            """
+            f"""
             SELECT warning_id, source_kind, warning_type, detail, start_us, end_us
             FROM source_warnings
             WHERE session_id = ?
               AND (
                   start_us IS NULL
-                  OR (start_us <= ? AND COALESCE(end_us, start_us) >= ?)
+                  OR (start_us <= ? AND COALESCE(end_us, start_us) >= ? {warn_kind_clause})
               )
             ORDER BY warning_id ASC
             """,
-            (resolved_id, win_end, win_start),
+            warn_params,
         ).fetchall()
 
     segments = tuple(

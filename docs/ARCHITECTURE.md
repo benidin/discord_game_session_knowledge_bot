@@ -1,6 +1,6 @@
 # Architecture
 
-Technical design for the accepted decisions in [DECISIONS.md](DECISIONS.md). Stage 0 planning only; runtime and ingestion code remain unimplemented.
+Technical design for the accepted decisions in [DECISIONS.md](DECISIONS.md). Stage 1 (read-only importer and deterministic SQLite archive) is implemented; Stages 2–5 remain to be built.
 
 ## 1. Topology: One Codebase, Isolated Per-Campaign Services, One-Way Mac → Pi Push
 

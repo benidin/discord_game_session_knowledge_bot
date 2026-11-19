@@ -86,6 +86,16 @@ def open_corpus(
             f"{path.name} is for campaign {manifest.get('campaign_id')!r}, "
             f"expected {expected_campaign_id!r}"
         )
+    if manifest.get("schema_version") != SCHEMA_VERSION:
+        raise CorpusError(
+            f"{path.name} manifest schema_version is {manifest.get('schema_version')!r}, "
+            f"expected {SCHEMA_VERSION}"
+        )
+    if manifest.get("policy_version") != POLICY_VERSION:
+        raise CorpusError(
+            f"{path.name} manifest policy_version is {manifest.get('policy_version')!r}, "
+            f"expected {POLICY_VERSION}"
+        )
 
     uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
     con = sqlite3.connect(uri, uri=True, check_same_thread=False)
@@ -124,6 +134,8 @@ def open_corpus(
             isinstance(s, str) for s in meta_styles_raw
         ):
             raise CorpusError(f"{path.name} allowed_styles_json must be a list of strings")
+        if manifest.get("allowed_styles") != meta_styles_raw:
+            raise CorpusError(f"{path.name} manifest allowed_styles does not match corpus_meta")
 
         effective_allowed = (
             set(allowed_styles) if allowed_styles is not None else set(meta_styles_raw)
@@ -166,7 +178,7 @@ def open_corpus(
             latest_session_num=int(latest_raw) if latest_raw else None,
             built_at_utc=meta.get("built_at_utc", ""),
         )
-    except sqlite3.Error as exc:
+    except (sqlite3.Error, ValueError) as exc:
         con.close()
         raise CorpusError(f"{path.name} cannot be opened safely: {exc}") from None
     except CorpusError:

@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Status: **Stage 0 (planning) complete.** Accepted decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md). No runtime code, ingestion scripts, paid API calls, or Pi deployment are authorized until Ben gives the go-ahead for Stage 1.
+Status: **Stage 1 complete; Stage 2 next.** Accepted decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md). See [STATE.md](STATE.md) for current progress and evidence.
 
 ## Intended Result
 

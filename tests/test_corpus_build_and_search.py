@@ -17,6 +17,7 @@ from session_bot.ingest.overrides import (
     EntityOverride,
     OverridesConfig,
     PlayerMapping,
+    SessionOverride,
 )
 from session_bot.knowledge.corpus import CorpusError, QueryBudgetExceeded, open_corpus, time_budget
 from session_bot.knowledge.retrieval import (
@@ -500,3 +501,269 @@ def test_cli_build_inspect_search_context_end_to_end(
     )
     ctx_out = capsys.readouterr().out
     assert "We bought a glowing compass." in ctx_out
+
+
+def test_bm25_column_weights_rank_heading_and_canonical_name_higher(tmp_path: Path) -> None:
+    capture_root = tmp_path / "captures"
+    _make_session(
+        capture_root,
+        "session-1",
+        session_id="sess-1",
+        started_at="2026-01-01T00:00:00Z",
+        lines=[(1_000_000, 2_000_000, "discord-1001", "Session 1 start.")],
+        summaries=[("player-recap", "Player recap", "## Road\nWe lit the lantern.", False)],
+    )
+    _make_session(
+        capture_root,
+        "session-2",
+        session_id="sess-2",
+        started_at="2026-01-02T00:00:00Z",
+        lines=[(1_000_000, 2_000_000, "discord-1001", "Session 2 start.")],
+        summaries=[("player-recap", "Player recap", "## Lantern\nWe walked the road.", False)],
+    )
+    overrides = OverridesConfig(
+        entities=(
+            EntityOverride(
+                entity_id="ent-desc",
+                kind="npc",
+                canonical_name="Clerk",
+                short_description="Knows Zorath well",
+            ),
+            EntityOverride(
+                entity_id="ent-alias",
+                kind="npc",
+                canonical_name="Guard",
+                short_description="Gate keeper",
+                aliases=(AliasOverride("Zorath", "asr_variant"),),
+            ),
+            EntityOverride(
+                entity_id="ent-canon",
+                kind="npc",
+                canonical_name="Zorath",
+                short_description="Merchant",
+            ),
+        )
+    )
+    out_db = tmp_path / "weights.sqlite"
+    build_corpus(_cfg(capture_root), out_db, overrides=overrides)
+    con, _ = open_corpus(out_db)
+    try:
+        sum_hits = search_summaries(con, "lantern")
+        assert len(sum_hits) == 2
+        assert sum_hits[0].heading == "Lantern"
+        assert sum_hits[0].rank < sum_hits[1].rank
+
+        # Substring 'orath' bypasses exact-match and exercises entities_fts bm25 weights
+        ent_hits = resolve_entities(con, "orath")
+        assert [e.entity_id for e in ent_hits] == ["ent-canon", "ent-alias", "ent-desc"]
+    finally:
+        con.close()
+
+
+def test_session_overrides_merge_field_by_field(tmp_path: Path) -> None:
+    capture_root = tmp_path / "captures"
+    _make_session(
+        capture_root,
+        "session-a",
+        session_id="sess-a",
+        started_at="2026-01-01T00:00:00Z",
+        lines=[(1_000_000, 2_000_000, "discord-1001", "At the gate.")],
+    )
+    _make_session(
+        capture_root,
+        "session-b",
+        session_id="sess-b",
+        started_at="2026-01-02T00:00:00Z",
+        lines=[(1_000_000, 2_000_000, "discord-1001", "Should stay excluded.")],
+    )
+    cfg = CampaignConfig(
+        schema_version=1,
+        campaign_id="test-campaign",
+        campaign_name="Test Campaign",
+        capture_root=capture_root,
+        audience="player",
+        allowed_summary_styles=("deep-session-notes", "player-recap"),
+        players=(PlayerMapping("1001", "Alex", "Kaelen"),),
+        session_overrides={
+            "sess-a": SessionOverride(session_id="sess-a", session_num=73, title="Kobold Pact"),
+            "sess-b": SessionOverride(session_id="sess-b", exclude=True),
+        },
+    )
+    overrides = OverridesConfig(
+        sessions={
+            "sess-a": SessionOverride(session_id="sess-a", stopping_point="At the gate"),
+            "sess-b": SessionOverride(session_id="sess-b", title="Should Stay Excluded"),
+        }
+    )
+    out_db = tmp_path / "merged.sqlite"
+    stats = build_corpus(cfg, out_db, overrides=overrides)
+    assert stats.session_count == 1
+    con, _ = open_corpus(out_db)
+    try:
+        row = con.execute(
+            "SELECT session_num, title, stopping_point FROM sessions WHERE session_id = 'sess-a'"
+        ).fetchone()
+        assert row is not None
+        assert row["session_num"] == 73
+        assert row["title"] == "Kobold Pact"
+        assert row["stopping_point"] == "At the gate"
+    finally:
+        con.close()
+
+
+def test_resolve_entities_distinct_before_limit_and_unicode_word_re(tmp_path: Path) -> None:
+    capture_root = tmp_path / "captures"
+    _make_session(
+        capture_root,
+        "session-1",
+        session_id="sess-1",
+        started_at="2026-01-01T00:00:00Z",
+        lines=[(1_000_000, 2_000_000, "discord-1001", "Éowyn visited the café.")],
+        summaries=[("player-recap", "Player recap", "## Café\nÉowyn met us there.", False)],
+    )
+    overrides = OverridesConfig(
+        entities=(
+            EntityOverride(
+                entity_id="ent-1",
+                kind="npc",
+                canonical_name="Bo",
+                short_description="First Bo",
+                aliases=(
+                    AliasOverride("Bobo", "nickname"),
+                    AliasOverride("Bob", "nickname"),
+                    AliasOverride("Beau", "asr_variant"),
+                    AliasOverride("Bow", "asr_variant"),
+                ),
+            ),
+            EntityOverride(
+                entity_id="ent-2",
+                kind="npc",
+                canonical_name="Bo",
+                short_description="Second Bo",
+            ),
+        )
+    )
+    out_db = tmp_path / "distinct.sqlite"
+    build_corpus(_cfg(capture_root), out_db, overrides=overrides)
+    con, _ = open_corpus(out_db)
+    try:
+        hits = resolve_entities(con, "Bo", limit=2)
+        assert [h.entity_id for h in hits] == ["ent-1", "ent-2"]
+
+        assert len(search_summaries(con, "Éowyn")) == 1
+        assert len(search_summaries(con, "Eowyn")) == 1
+        assert search_summaries(con, "'") == []
+        assert search_summaries(con, "...") == []
+    finally:
+        con.close()
+
+
+def test_open_corpus_rejects_corrupt_meta_and_manifest_mismatch(tmp_path: Path) -> None:
+    capture_root = tmp_path / "captures"
+    _make_session(
+        capture_root,
+        "session-1",
+        session_id="sess-1",
+        started_at="2026-01-01T00:00:00Z",
+        lines=[(1_000_000, 2_000_000, "discord-1001", "Hello.")],
+    )
+    out_db = tmp_path / "meta.sqlite"
+    stats = build_corpus(_cfg(capture_root), out_db)
+    manifest_path = stats.manifest_path
+    orig_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    # Manifest schema_version mismatch
+    bad_manifest = dict(orig_manifest, schema_version=999)
+    manifest_path.write_text(json.dumps(bad_manifest), encoding="utf-8")
+    with pytest.raises(CorpusError, match="schema_version"):
+        open_corpus(out_db)
+
+    # Restore manifest, corrupt corpus_meta.session_count, and re-sign manifest
+    con = sqlite3.connect(out_db)
+    con.execute("UPDATE corpus_meta SET value = 'not-an-int' WHERE key = 'session_count'")
+    con.commit()
+    con.close()
+    rehashed = dict(orig_manifest, sha256=hashlib.sha256(out_db.read_bytes()).hexdigest())
+    manifest_path.write_text(json.dumps(rehashed), encoding="utf-8")
+    with pytest.raises(CorpusError, match="cannot be opened safely"):
+        open_corpus(out_db)
+
+
+def test_retrieval_edge_cases_limits_obs_warnings_and_negative_cli_ts(tmp_path: Path) -> None:
+    capture_root = tmp_path / "captures"
+    _make_session(
+        capture_root,
+        "session-1",
+        session_id="sess-1",
+        started_at="2026-01-01T00:00:00Z",
+        lines=[
+            (1_000_000, 2_000_000, "discord-1001", "Session 1 alpha."),
+            (100_000_000, 102_000_000, "discord-1001", "Session 1 alpha later."),
+        ],
+        summaries=[
+            ("player-recap", "Player recap", "## Alpha\nAlpha one.", False),
+            ("deep-session-notes", "Deep notes", "## Alpha\nAlpha two.", False),
+        ],
+        warnings=[
+            {"type": "connection", "sessionTimeUs": 1_500_000, "detail": "Recorder disconnect"},
+        ],
+    )
+    out_db = tmp_path / "edge.sqlite"
+    stats = build_corpus(_cfg(capture_root), out_db)
+
+    # Inject a timed OBS warning at the same timestamp to verify source_kind filtering
+    con_rw = sqlite3.connect(out_db)
+    con_rw.execute(
+        """
+        INSERT INTO source_warnings
+            (warning_id, session_id, source_kind, warning_type, detail, start_us, end_us)
+        VALUES ('w-obs-1', 'sess-1', 'obs', 'obs-gap', 'OBS clock gap', 1500000, 1500000)
+        """
+    )
+    con_rw.commit()
+    con_rw.close()
+    manifest_path = stats.manifest_path
+    m = json.loads(manifest_path.read_text(encoding="utf-8"))
+    m["sha256"] = hashlib.sha256(out_db.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(m), encoding="utf-8")
+
+    con, _ = open_corpus(out_db)
+    try:
+        assert len(search_summaries(con, "alpha", limit=0)) == 1
+        assert len(search_summaries(con, "alpha", limit=-1)) == 1
+        assert len(search_transcript(con, "alpha", limit=-5)) == 1
+
+        ctx = get_transcript_context(
+            con, session_num=1, center_us=1_500_000, window_seconds=10, source_kind="recorder"
+        )
+        assert ctx is not None
+        assert [w.warning_type for w in ctx.warnings] == ["capture-connection"]
+    finally:
+        con.close()
+
+    assert cli_main(["search", "--corpus", str(out_db), "--limit", "0", "alpha"]) == 2
+    assert (
+        cli_main(["context", "--corpus", str(out_db), "--session", "1", "--at=-1:00"]) == 2
+    )
+    assert (
+        cli_main(["context", "--corpus", str(out_db), "--session", "1", "--at", "00:-5"]) == 2
+    )
+
+
+def test_build_corpus_is_byte_for_byte_deterministic(tmp_path: Path) -> None:
+    capture_root = tmp_path / "captures"
+    _make_session(
+        capture_root,
+        "session-1",
+        session_id="sess-1",
+        started_at="2026-01-01T00:00:00Z",
+        lines=[(1_000_000, 2_000_000, "discord-1001", "Session 1 deterministic.")],
+        summaries=[("player-recap", "Player recap", "## Intro\nDeterministic.", False)],
+    )
+    s1 = build_corpus(
+        _cfg(capture_root), tmp_path / "a.sqlite", built_at_utc="2026-11-18T00:00:00Z"
+    )
+    s2 = build_corpus(
+        _cfg(capture_root), tmp_path / "b.sqlite", built_at_utc="2026-11-18T00:00:00Z"
+    )
+    assert s1.sha256 == s2.sha256

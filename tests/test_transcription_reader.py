@@ -484,3 +484,166 @@ def test_duplicate_session_id_across_folders_is_rejected_unless_excluded(
     ok = discover_sessions(_cfg(tmp_path, exclude_dirs=frozenset({"folder-b"})))
     assert len(ok.sessions) == 1
     assert ok.sessions[0].dir_name == "folder-a"
+
+
+def test_obs_only_source_hash_and_parent_manifest_warnings(tmp_path: Path) -> None:
+    sdir = tmp_path / "session-obs-only"
+    _write_json(
+        sdir / "manifest.json",
+        {
+            "protocolVersion": 1,
+            "sessionId": "session-obs-only",
+            "startedAtUtc": "2026-09-10T00:00:00Z",
+            "endedAtUtc": "2026-09-10T02:00:00Z",
+            "participants": [],
+            "chunks": [],
+            "events": [
+                {
+                    "type": "connection",
+                    "sessionTimeUs": 1_500_000,
+                    "detail": "Parent gateway disconnect",
+                }
+            ],
+        },
+    )
+    obs_dir = sdir / "attachments" / "obs" / "obs-1"
+    _write_json(
+        sdir / "attachments" / "obs.json",
+        {
+            "id": "obs-1",
+            "originalName": "rec.mkv",
+            "relativeDirectory": "attachments/obs/obs-1",
+            "state": "ready",
+            "audioHash": "abc123",
+        },
+    )
+    _write_json(
+        obs_dir / "manifest.json",
+        {
+            "protocolVersion": 1,
+            "sessionId": "obs-1",
+            "startedAtUtc": "2026-09-10T00:00:00Z",
+            "participants": [
+                {
+                    "participantId": "obs-mix",
+                    "discordUserId": "unknown",
+                    "displayName": "OBS mixed audio",
+                }
+            ],
+            "chunks": [],
+            "events": [],
+        },
+    )
+    _write_json(
+        obs_dir / "transcription" / "report.json",
+        {"protocol_version": 1, "session_id": "obs-1", "state": "complete"},
+    )
+    _write_jsonl(
+        obs_dir / "transcription" / "events.jsonl",
+        [
+            {
+                "protocolVersion": 1,
+                "type": "transcript",
+                "runId": "r1",
+                "sessionId": "obs-1",
+                "participantId": "obs-mix",
+                "engine": "apple-speech",
+                "startUs": 1_000_000,
+                "endUs": 2_000_000,
+                "text": "OBS only line.",
+                "isFinal": True,
+            }
+        ],
+    )
+
+    first = discover_sessions(_cfg(tmp_path))
+    assert len(first.sessions) == 1
+    sess = first.sessions[0]
+    assert [w.warning_type for w in sess.warnings] == ["capture-connection", "recorder-unavailable"]
+    first_hash = sess.source_hash
+
+    _write_json(
+        sdir / "manifest.json",
+        {
+            "protocolVersion": 1,
+            "sessionId": "session-obs-only",
+            "startedAtUtc": "2026-09-10T00:00:00Z",
+            "endedAtUtc": "2026-09-10T02:05:00Z",
+            "participants": [],
+            "chunks": [],
+            "events": [],
+        },
+    )
+    second = discover_sessions(_cfg(tmp_path))
+    assert second.sessions[0].source_hash != first_hash
+
+
+def test_iso8601_fractional_seconds_timestamp_sorting(tmp_path: Path) -> None:
+    sdir = tmp_path / "session-iso"
+    _write_json(
+        sdir / "manifest.json",
+        {
+            "protocolVersion": 1,
+            "sessionId": "session-iso",
+            "startedAtUtc": "2026-09-24T00:00:00Z",
+            "participants": [
+                {"participantId": "p1", "discordUserId": "1", "displayName": "Alex"}
+            ],
+            "chunks": [],
+            "events": [],
+        },
+    )
+    _write_json(
+        sdir / "transcription" / "report.json",
+        {"protocol_version": 1, "session_id": "session-iso", "state": "complete"},
+    )
+    _write_jsonl(
+        sdir / "transcription" / "events.jsonl",
+        [
+            {
+                "protocolVersion": 1,
+                "type": "transcript",
+                "runId": "r1",
+                "sessionId": "session-iso",
+                "participantId": "p1",
+                "engine": "apple-speech",
+                "startUs": 1_000_000,
+                "endUs": 2_000_000,
+                "text": "Hello.",
+                "isFinal": True,
+            }
+        ],
+    )
+    # Lexicographically '.' < 'Z', so 04:01:00.500Z < 04:01:00Z as raw strings,
+    # even though 04:01:00.500Z is chronologically newer.
+    r_old = sdir / "summaries" / "extended" / "run-a"
+    _write_json(
+        r_old / "run.json",
+        {
+            "id": "run-a",
+            "styleID": "player-recap",
+            "styleName": "Player recap",
+            "state": "completed",
+            "createdAt": "2026-09-24T04:00:00Z",
+            "completedAt": "2026-09-24T04:01:00Z",
+        },
+    )
+    (r_old / "generated.md").write_text("Older whole-second summary", encoding="utf-8")
+
+    r_new = sdir / "summaries" / "extended" / "run-b"
+    _write_json(
+        r_new / "run.json",
+        {
+            "id": "run-b",
+            "styleID": "player-recap",
+            "styleName": "Player recap",
+            "state": "completed",
+            "createdAt": "2026-09-24T04:00:00Z",
+            "completedAt": "2026-09-24T04:01:00.500Z",
+        },
+    )
+    (r_new / "generated.md").write_text("Newer fractional-second summary", encoding="utf-8")
+
+    res = discover_sessions(_cfg(tmp_path))
+    assert len(res.sessions) == 1
+    assert res.sessions[0].summaries[0].markdown_text == "Newer fractional-second summary"
