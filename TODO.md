@@ -2,11 +2,9 @@
 
 Completed stages and evidence belong in [STATE.md](STATE.md) and [docs/stages/](docs/stages/).
 
-## Stage 3 — Bot Foundation & Discord Plumbing
+## Stage 3 — Live Dry-Run Acceptance
 
-- [ ] Port and adapt core modules from `discord_rpg_rules_bot`: `config.py`, `credentials.py`, `discord_transport.py` (with static no-history test), `gate.py`, `admission.py`, `state.py`, `retention.py`, `bounded.py`, `providers/openrouter.py`, `usage.py`, `pipeline.py`, `admin.py`, `testmode.py`, and `config/examples/profile.example.toml`.
-- [ ] Verify offline suite (`pytest`, `ruff`, `mypy --strict`, `redgreen.py`).
-- [ ] Run live Discord dry-run (`--test-answers`, $0 paid calls) verifying `@bot` mention rules, role gate + D15 reply, reply branching, split sends, and clean coexistence in a channel with `discord_rpg_rules_bot`.
+- [ ] Run live Discord dry-run (`--test-answers`, $0 paid calls) verifying `@bot` mention rules, role gate + D7/D15 reply, reply branching, split sends, and clean coexistence in a channel with `discord_rpg_rules_bot` ([evidence so far](docs/stages/stage3.md)).
 
 ## Stage 4 — Session Q&A Engine & Model Eval
 

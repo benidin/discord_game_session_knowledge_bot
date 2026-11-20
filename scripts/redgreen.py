@@ -29,6 +29,19 @@ CLI = "src/session_bot/ingest/__main__.py"
 CORP = "src/session_bot/knowledge/corpus.py"
 RET = "src/session_bot/knowledge/retrieval.py"
 OR = "src/session_bot/providers/openrouter.py"
+CFG = "src/session_bot/config.py"
+CRED = "src/session_bot/credentials.py"
+GATE = "src/session_bot/gate.py"
+ADM = "src/session_bot/admission.py"
+RETN = "src/session_bot/retention.py"
+ST = "src/session_bot/state.py"
+BND = "src/session_bot/bounded.py"
+USG = "src/session_bot/usage.py"
+TRN = "src/session_bot/discord_transport.py"
+PIP = "src/session_bot/pipeline.py"
+TM = "src/session_bot/testmode.py"
+ADMN = "src/session_bot/admin.py"
+MAIN = "src/session_bot/__main__.py"
 
 TC = "tests/test_campaign_config.py::"
 TT = "tests/test_transcription_reader.py::"
@@ -36,7 +49,19 @@ TB = "tests/test_corpus_build_and_search.py::"
 TOR = "tests/test_openrouter_provider.py::"
 TE = "tests/test_extractor.py::"
 TS2 = "tests/test_stage2_archive_and_snapshot.py::"
+TPC = "tests/test_profile_config.py::"
+TG = "tests/test_gate.py::"
+TA = "tests/test_admission.py::"
+TRN_T = "tests/test_retention.py::"
+TS_T = "tests/test_state.py::"
+TB_T = "tests/test_bounded.py::"
+TU_T = "tests/test_usage.py::"
+TTR_T = "tests/test_transport.py::"
+TP_T = "tests/test_pipeline.py::"
+TAD_T = "tests/test_admin.py::"
+TRU_T = "tests/test_run.py::"
 BAD_CFG = f"{TC}test_unsafe_or_malformed_campaign_configs_are_rejected"
+BAD_PROF = f"{TPC}test_unsafe_or_malformed_profiles_are_rejected"
 FAIL_OPEN = f"{TB}test_open_corpus_fails_closed_on_tamper_or_policy_violation"
 
 MUTATIONS: list[tuple[str, str, str, list[str]]] = [
@@ -249,8 +274,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         CLI,
-        "if args.limit < 1:",
-        "if False:",
+        "def _cmd_search(args: argparse.Namespace) -> int:\n    if args.limit < 1:",
+        "def _cmd_search(args: argparse.Namespace) -> int:\n    if False:",
         [f"{TB}test_retrieval_edge_cases_limits_obs_warnings_and_negative_cli_ts"],
     ),
     (
@@ -298,8 +323,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         OR,
-        "except (aiohttp.ClientError, TimeoutError):",
-        "except aiohttp.ClientConnectorError:",
+        '        except (aiohttp.ClientError, TimeoutError):\n            raise ProviderError(\n                "OpenRouter connection failed after sending",',
+        '        except aiohttp.ClientConnectorError:\n            raise ProviderError(\n                "OpenRouter connection failed after sending",',
         [f"{TOR}test_openrouter_provider_handles_timeout_as_ambiguous_retryable"],
     ),
     (
@@ -379,6 +404,572 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
         "target_eid = name_kind_lookup.get((ent.kind, slugify_id(ent.canonical_name)))",
         "target_eid = None",
         [f"{TS2}test_builder_avoids_entity_slug_collision_and_merges_punctuation_variants"],
+    ),
+    # Stage 3 mutations
+    (
+        "config/examples/profile.example.toml",
+        "paid_enabled = false",
+        "paid_enabled = true",
+        [f"{TPC}test_shipped_example_profile_is_valid_and_paid_mode_is_off"],
+    ),
+    (
+        CFG,
+        '        if key not in self._raw:\n            raise ProfileError(f"missing {self._where(key)}")',
+        "        if False:\n            return None",
+        [f"{BAD_PROF}[missing-field]"],
+    ),
+    (
+        CFG,
+        '        if self._raw:\n            unknown = ", ".join(sorted(self._where(k) for k in self._raw))',
+        '        if False:\n            unknown = ""',
+        [f"{BAD_PROF}[unknown-top-level-field]", f"{BAD_PROF}[unknown-nested-field]"],
+    ),
+    (
+        CFG,
+        "        if not isinstance(value, list) or not value:",
+        "        if not isinstance(value, list):",
+        [f"{BAD_PROF}[empty-channels]", f"{BAD_PROF}[empty-roles]"],
+    ),
+    (
+        CFG,
+        "    if guild_id in role_ids:",
+        "    if False:",
+        [f"{BAD_PROF}[everyone-role]"],
+    ),
+    (
+        CFG,
+        "        if type(value) is not int or value <= 0:",
+        "        if not isinstance(value, int) or value < 0:",
+        [f"{BAD_PROF}[zero-limit]", f"{BAD_PROF}[bool-limit]"],
+    ),
+    (
+        CFG,
+        "        if not isinstance(value, bool):",
+        "        if False:",
+        [f"{BAD_PROF}[paid-as-string]"],
+    ),
+    (
+        CFG,
+        "        if pattern is not None and not pattern.fullmatch(value):",
+        "        if False:",
+        [
+            f"{BAD_PROF}[invalid-campaign-id]",
+            f"{BAD_PROF}[inline-secret]",
+            f"{BAD_PROF}[malformed-model-id]",
+            f"{BAD_PROF}[malformed-corpus-checksum]",
+        ],
+    ),
+    (
+        CFG,
+        "    if not state_path.is_absolute():",
+        "    if False:",
+        [f"{BAD_PROF}[relative-state-path]"],
+    ),
+    (
+        CFG,
+        "    if discord_token == openrouter_key:",
+        "    if False:",
+        [f"{BAD_PROF}[shared-credential]"],
+    ),
+    (
+        CFG,
+        "    if limits.min_seconds_to_dispatch >= limits.request_deadline_seconds:",
+        "    if False:",
+        [f"{BAD_PROF}[dispatch-margin-not-below-deadline]"],
+    ),
+    (
+        CFG,
+        '    if top.positive_int("schema_version") != SCHEMA_VERSION:',
+        '    if top.positive_int("schema_version") < 1:',
+        [f"{BAD_PROF}[schema-version]"],
+    ),
+    (
+        CFG,
+        "    if not corpus_path.is_absolute():",
+        "    if False:",
+        [f"{BAD_PROF}[relative-corpus-path]"],
+    ),
+    (
+        CFG,
+        "        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 2:",
+        "        if False:",
+        [f"{BAD_PROF}[temperature-not-a-number]", f"{BAD_PROF}[temperature-out-of-range]"],
+    ),
+    (
+        CFG,
+        "        if value not in _REASONING_EFFORTS:",
+        "        if False:",
+        [f"{BAD_PROF}[reasoning-unknown-effort]"],
+    ),
+    (
+        CFG,
+        '    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n        if value == "omit":\n            return None',
+        '    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n        if False:\n            return None',
+        [f"{TPC}test_temperature_can_be_left_out_per_model"],
+    ),
+    (
+        GATE,
+        "    if not message.author_role_ids & profile.role_ids:\n        return GateDecision.DENY",
+        "    if not message.author_role_ids & profile.role_ids:\n        return GateDecision.ADMIT",
+        [f"{TG}test_gate[no-role]", f"{TG}test_gate[other-role]"],
+    ),
+    (
+        GATE,
+        "    if message.author_is_bot or message.webhook_id is not None:",
+        "    if False:",
+        [f"{TG}test_gate[other-bot]", f"{TG}test_gate[webhook]"],
+    ),
+    (
+        GATE,
+        "    if message.author_id == profile.bot_user_id:",
+        "    if False:",
+        [f"{TG}test_gate[itself]"],
+    ),
+    (
+        GATE,
+        "    if message.guild_id != profile.guild_id:",
+        "    if False:",
+        [f"{TG}test_gate[dm]", f"{TG}test_gate[other-guild]"],
+    ),
+    (
+        GATE,
+        "    if message.channel_id not in profile.channel_ids:",
+        "    if False:",
+        [f"{TG}test_gate[other-channel]", f"{TG}test_gate[no-role-in-other-channel-stays-silent]"],
+    ),
+    (
+        GATE,
+        "    if profile.bot_user_id not in message.mentioned_user_ids:",
+        "    if False:",
+        [f"{TG}test_gate[unmentioned-reply]"],
+    ),
+    (
+        GATE,
+        "    return GateDecision.ADMIT",
+        "    return GateDecision.IGNORE",
+        [f"{TG}test_gate[role-member-mentions-bot]"],
+    ),
+    (
+        GATE,
+        '    return re.sub(rf"<@!?{bot_user_id}>", " ", message.content).strip()',
+        "    return message.content.strip()",
+        [f"{TG}test_question_text_strips_only_this_bot_mentions"],
+    ),
+    (
+        ADM,
+        "        if user_id in self._outstanding:\n            return AdmissionResult.USER_OUTSTANDING, None",
+        "        if False:\n            return AdmissionResult.USER_OUTSTANDING, None",
+        [f"{TA}test_queue_is_bounded_and_one_request_per_user"],
+    ),
+    (
+        ADM,
+        "        if user_id in self._last_admitted:\n            return AdmissionResult.COOLDOWN, None",
+        "        if False:\n            return AdmissionResult.COOLDOWN, None",
+        [f"{TA}test_user_cooldown_applies_after_their_request_finishes"],
+    ),
+    (
+        ADM,
+        "                if waited > self._limits.queued_expiry_seconds:",
+        "                if False:",
+        [f"{TA}test_work_queued_too_long_is_dropped_without_running"],
+    ),
+    (
+        RETN,
+        "CONVERSATION_RETENTION_MONTHS = 2",
+        "CONVERSATION_RETENTION_MONTHS = 1",
+        [
+            f"{TRN_T}test_conversation_expires_two_calendar_months_after_answer[ordinary]",
+            f"{TRN_T}test_conversation_expires_two_calendar_months_after_answer[crosses-year]",
+            f"{TRN_T}test_conversation_expires_two_calendar_months_after_answer[clamps-to-february]",
+            f"{TRN_T}test_conversation_expires_two_calendar_months_after_answer[clamps-to-leap-day]",
+        ],
+    ),
+    (
+        ST,
+        "        except sqlite3.IntegrityError:\n            return None",
+        "        except sqlite3.IntegrityError:\n            return 1",
+        [f"{TS_T}test_message_claim_survives_restart"],
+    ),
+    (
+        ST,
+        "        except sqlite3.DatabaseError as exc:",
+        "        except sqlite3.OperationalError as exc:",
+        [f"{TS_T}test_unusable_state_fails_closed[_garbage]"],
+    ),
+    (
+        ST,
+        "        if version != SCHEMA_VERSION:",
+        "        if False:",
+        [
+            f"{TS_T}test_unusable_state_fails_closed[_future_schema]",
+            f"{TS_T}test_unusable_state_fails_closed[_foreign_database]",
+        ],
+    ),
+    (
+        ST,
+        "                \" WHERE status IN ('accepted', 'running')\",",
+        "                \" WHERE status = 'never'\",",
+        [f"{TS_T}test_restart_marks_cut_off_work_without_replaying_it"],
+    ),
+    (
+        ST,
+        '            " WHERE o.message_id = ? AND c.guild_id = ? AND c.channel_id = ?"',
+        '            " WHERE o.message_id = ? AND c.guild_id != ? AND c.channel_id = ?"',
+        [f"{TS_T}test_answer_lookup_is_scoped_to_channel_and_rolling_expiry"],
+    ),
+    (
+        ST,
+        "        chosen = rows[-max_recent:] if max_recent > 0 else []",
+        "        chosen = list(rows)",
+        [f"{TS_T}test_branch_is_root_plus_recent_ancestors_and_never_siblings"],
+    ),
+    (
+        ST,
+        '            self._conn.execute("DELETE FROM reports WHERE conversation_id = ?", (conversation_id,))',
+        "            pass",
+        [f"{TS_T}test_forget_also_deletes_the_conversations_audit_records_and_reports"],
+    ),
+    (
+        ST,
+        '                    "SELECT * FROM audit_records WHERE expires_at > ? ORDER BY id DESC LIMIT ?",',
+        '                    "SELECT * FROM audit_records WHERE expires_at != ? ORDER BY id DESC LIMIT ?",',
+        [f"{TS_T}test_audit_records_expire_and_can_be_purged"],
+    ),
+    (
+        BND,
+        '        await self._finish(attempt_id, "completed", response)',
+        '        await self._finish(attempt_id, "failed", response)',
+        [f"{TB_T}test_attempt_is_recorded_before_dispatch"],
+    ),
+    (
+        BND,
+        "        if attempt_id is None:\n            raise WorkLimitExceeded(\"paid call limit reached for this request\")",
+        "        if attempt_id == -1:\n            raise WorkLimitExceeded(\"paid call limit reached for this request\")",
+        [f"{TB_T}test_call_limit_cannot_be_exceeded"],
+    ),
+    (
+        BND,
+        '            await self._finish(attempt_id, "unknown")',
+        '            await self._finish(attempt_id, "failed")',
+        [f"{TB_T}test_stalled_call_times_out_and_is_recorded_as_unknown_billing"],
+    ),
+    (
+        BND,
+        "        if not self._paid_enabled:\n            raise PaidWorkDisabled",
+        "        if False:\n            raise PaidWorkDisabled",
+        [f"{TB_T}test_refused_calls_never_reach_the_provider_or_ledger[paid-mode-off]"],
+    ),
+    (
+        BND,
+        "        if request.max_output_tokens > self._limits.max_output_tokens_per_call:",
+        "        if False:",
+        [f"{TB_T}test_refused_calls_never_reach_the_provider_or_ledger[output-token-cap]"],
+    ),
+    (
+        BND,
+        "        if self._count_input_tokens(request) > self._limits.max_input_tokens_per_call:",
+        "        if False:",
+        [f"{TB_T}test_refused_calls_never_reach_the_provider_or_ledger[input-token-cap]"],
+    ),
+    (
+        BND,
+        "        if remaining < self._limits.min_seconds_to_dispatch:",
+        "        if False:",
+        [f"{TB_T}test_refused_calls_never_reach_the_provider_or_ledger[too-close-to-deadline]"],
+    ),
+    (
+        BND,
+        "            if not exc.rate_limited:\n                raise",
+        "            if True:\n                raise",
+        [
+            f"{TB_T}test_rate_limited_call_gets_one_bounded_retry[retried-once]",
+            f"{TB_T}test_rate_limited_call_gets_one_bounded_retry[not-retried-twice]",
+        ],
+    ),
+    (
+        BND,
+        "            if self._deadline - self._monotonic() - wait < self._limits.min_seconds_to_dispatch:",
+        "            if False:",
+        [f"{TB_T}test_rate_limited_call_gets_one_bounded_retry[no-retry-near-deadline]"],
+    ),
+    (
+        BND,
+        "    overhead = TOOL_OVERHEAD_TOKENS if request.tools else 0",
+        "    overhead = 0",
+        [f"{TB_T}test_estimate_input_tokens_trips_cap_and_includes_tool_overhead"],
+    ),
+    (
+        USG,
+        '        limit_remaining=_number(data, "limit_remaining"),',
+        "        limit_remaining=None,",
+        [f"{TU_T}test_capped_key_shows_remaining_and_never_the_key_label"],
+    ),
+    (
+        USG,
+        '    return "unavailable" if value is None else f"${value:,.2f}"',
+        '    return "$0.00" if value is None else f"${value:,.2f}"',
+        [f"{TU_T}test_missing_values_are_never_shown_as_zero"],
+    ),
+    (
+        USG,
+        "    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)",
+        "    day_start = now.replace(hour=1, minute=0, second=0, microsecond=0)",
+        [f"{TU_T}test_times_show_in_each_readers_time_zone_but_periods_follow_utc"],
+    ),
+    (
+        USG,
+        '    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):',
+        "    if False:",
+        [
+            f"{TU_T}test_unexpected_response_is_unavailable[None]",
+            f"{TU_T}test_unexpected_response_is_unavailable[payload1]",
+            f"{TU_T}test_unexpected_response_is_unavailable[payload2]",
+            f"{TU_T}test_unexpected_response_is_unavailable[payload3]",
+        ],
+    ),
+    (
+        OR,
+        "        if self._cached is not None and self._monotonic() - self._cached[0] < USAGE_CACHE_SECONDS:",
+        "        if False:",
+        [f"{TU_T}test_key_usage_service_reads_only_this_key_and_caches_for_a_minute"],
+    ),
+    (
+        OR,
+        '        if status != 200:\n            raise UsageUnavailable(f"OpenRouter HTTP {status}")',
+        "        if False:\n            pass",
+        [f"{TU_T}test_key_usage_service_raises_unavailable_on_http_error"],
+    ),
+    (
+        TRN,
+        "    intents.guild_messages = True",
+        "    intents.guild_messages = True\n    intents.message_content = True",
+        [
+            f"{TTR_T}test_only_guild_and_guild_message_intents_are_enabled",
+            f"{TTR_T}test_source_has_no_history_fetch_or_broad_intents",
+        ],
+    ),
+    (
+        TRN,
+        "            member_cache_flags=discord.MemberCacheFlags.none(),",
+        "            member_cache_flags=discord.MemberCacheFlags.all(),",
+        [f"{TTR_T}test_client_keeps_no_message_or_member_cache_and_never_pings"],
+    ),
+    (
+        TRN,
+        "    if (\n        ref is not None\n        and ref.type is discord.MessageReferenceType.default\n        and ref.channel_id == message.channel.id\n    ):",
+        "    if ref is not None:",
+        [f"{TTR_T}test_only_same_channel_replies_carry_a_reference"],
+    ),
+    (
+        TRN,
+        "    if message.type not in _HANDLED_TYPES:",
+        "    if False:",
+        [f"{TTR_T}test_system_messages_are_dropped_and_roleless_authors_have_no_roles"],
+    ),
+    (
+        TRN,
+        "    while len(rest) > limit:",
+        "    while False:",
+        [
+            f"{TTR_T}test_split_respects_the_limit_and_paragraph_boundaries",
+            f"{TTR_T}test_sender_replies_once_without_pings_or_previews",
+            f"{TTR_T}test_sender_reports_parts_posted_before_a_failure",
+        ],
+    ),
+    (
+        TRN,
+        "                    await channel.typing()",
+        "                    pass",
+        [f"{TTR_T}test_typing_is_refreshed_until_the_block_ends"],
+    ),
+    (
+        TRN,
+        "        task = asyncio.create_task(keep_typing())",
+        "        await channel.typing()\n        task = asyncio.create_task(keep_typing())",
+        [f"{TTR_T}test_typing_failure_never_stops_the_answer"],
+    ),
+    (
+        TRN,
+        "        return bool({role.id for role in member.roles} & self._profile.role_ids)",
+        "        return not bool({role.id for role in member.roles} & self._profile.role_ids)",
+        [
+            f"{TTR_T}test_role_recheck_fails_closed[has-role]",
+            f"{TTR_T}test_role_recheck_fails_closed[role-removed]",
+        ],
+    ),
+    (
+        TRN,
+        "        if guild is None:\n            return False",
+        "        if guild is None:\n            return True",
+        [f"{TTR_T}test_role_recheck_fails_closed[server-unavailable]"],
+    ),
+    (
+        TRN,
+        '        except (discord.HTTPException, aiohttp.ClientError, TimeoutError) as exc:\n            log.warning("role recheck failed: %s", type(exc).__name__)\n            return False',
+        "        except (discord.HTTPException, aiohttp.ClientError, TimeoutError):\n            return True",
+        [f"{TTR_T}test_role_recheck_fails_closed[left-server]"],
+    ),
+    (
+        TRN,
+        "        if user is None or user.id != self.profile.bot_user_id:",
+        "        if False:",
+        [f"{TTR_T}test_wrong_bot_identity_shuts_down_and_handles_nothing"],
+    ),
+    (
+        PIP,
+        "        if decision is GateDecision.DENY:",
+        "        if False:",
+        [
+            f"{TP_T}test_unauthorized_mention_gets_fixed_reply_once_and_costs_nothing",
+            f"{TP_T}test_messages_from_users_without_the_role_are_never_audited",
+        ],
+    ),
+    (
+        PIP,
+        "        if invocation_id is None:\n            return",
+        "        if invocation_id is None:\n            invocation_id = 1",
+        [f"{TP_T}test_redelivered_message_after_restart_is_not_answered_again"],
+    ),
+    (
+        PIP,
+        "        if (now - message.created_at).total_seconds() > profile.limits.max_event_age_seconds:",
+        "        if False:",
+        [f"{TP_T}test_stale_event_is_ignored"],
+    ),
+    (
+        PIP,
+        '        if not await s.still_authorized(message):\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(message, invocation_id, question, "rejected", "role-revoked")',
+        '        if False:\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(message, invocation_id, question, "rejected", "role-revoked")',
+        [f"{TP_T}test_author_who_lost_the_role_gets_no_answer[revoked-while-queued]"],
+    ),
+    (
+        PIP,
+        '        if not await s.still_authorized(message):\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(\n                message,\n                invocation_id,\n                question,\n                "rejected",\n                "role-revoked-before-posting",',
+        '        if False:\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(\n                message,\n                invocation_id,\n                question,\n                "rejected",\n                "role-revoked-before-posting",',
+        [f"{TP_T}test_author_who_lost_the_role_gets_no_answer[revoked-before-posting]"],
+    ),
+    (
+        PIP,
+        "        except PaidWorkDisabled:",
+        "        except TimeoutError:",
+        [f"{TP_T}test_paid_mode_off_and_oversized_questions_never_reach_the_provider"],
+    ),
+    (
+        PIP,
+        "            await s.state.call(lambda st: st.record_posted(turn, sent, failed_at, renew=False))",
+        "            await s.state.call(lambda st: st.record_posted(turn, sent, failed_at, renew=True))",
+        [f"{TP_T}test_partially_sent_answer_keeps_its_parts_linked_but_does_not_renew_retention"],
+    ),
+    (
+        PIP,
+        "        if command == USAGE_COMMAND:",
+        "        if False:",
+        [f"{TP_T}test_usage_command_needs_no_model_and_works_while_paused"],
+    ),
+    (
+        PIP,
+        "        if command == HELP_COMMAND:",
+        "        if False:",
+        [f"{TP_T}test_help_command_explains_the_bot_without_a_model_call"],
+    ),
+    (
+        PIP,
+        "        if self._paid_blocked:",
+        "        if False:",
+        [f"{TP_T}test_refused_key_pauses_answering_until_usage_shows_allowance"],
+    ),
+    (
+        PIP,
+        "        if not outcome.is_session_answer:",
+        "        if False:",
+        [f"{TP_T}test_refusals_are_sent_but_not_saved"],
+    ),
+    (
+        PIP,
+        "            await self._reply(message, outcome.text)",
+        "            await self._static(message, outcome.text)",
+        [f"{TP_T}test_answer_path_replies_are_not_held_back_by_the_static_reply_limit"],
+    ),
+    (
+        PIP,
+        "            async with s.sender.typing(message.channel_id):\n                outcome = await s.answerer(AnswerRequest(question, history), caller)",
+        "            outcome = await s.answerer(AnswerRequest(question, history), caller)",
+        [f"{TP_T}test_typing_is_shown_while_the_answer_is_worked_out"],
+    ),
+    (
+        PIP,
+        "            parent = await s.state.call(\n                lambda st: st.find_answer_turn(guild_id, message.channel_id, ref, now)\n            )",
+        "            parent = None",
+        [
+            f"{TP_T}test_answer_is_posted_and_a_mentioned_reply_continues_the_conversation",
+            f"{TP_T}test_follow_up_receives_its_branch_and_evidence_is_saved",
+        ],
+    ),
+    (
+        PIP,
+        "        if not s.profile.audit_enabled:\n            return",
+        "        if s.profile.audit_enabled:\n            return",
+        [
+            f"{TP_T}test_audit_records_answers_and_refusals_with_their_reasons",
+            f"{TP_T}test_nothing_is_audited_when_audit_mode_is_off",
+        ],
+    ),
+    (
+        PIP,
+        '        if command == REPORT_COMMAND or command.startswith(REPORT_COMMAND + " "):',
+        "        if False:",
+        [
+            f"{TP_T}test_report_is_saved_even_when_its_reply_is_rate_limited",
+            f"{TP_T}test_report_flags_an_answer_without_a_model_call",
+        ],
+    ),
+    (
+        TM,
+        '    if question.lower().startswith("long test"):',
+        "    if False:",
+        [f"{TP_T}test_stage3_testmode_answers_echo_and_support_long_splits_without_ai"],
+    ),
+    (
+        ADMN,
+        '    if args.command == "validate":',
+        "    if False:",
+        [f"{TAD_T}test_validate_reports_valid_profile_without_state_db"],
+    ),
+    (
+        ADMN,
+        "        if not args.yes:\n            print(\"Re-run with --yes to delete it.\")\n            return 1",
+        "        if False:\n            return 1",
+        [f"{TAD_T}test_forget_needs_confirmation_and_deletes_only_that_conversation"],
+    ),
+    (
+        ADMN,
+        "    if not profile.state_path.exists():",
+        "    if False:",
+        [f"{TAD_T}test_forget_does_not_create_a_missing_state_database"],
+    ),
+    (
+        MAIN,
+        "        if not args.test_answers:\n            openrouter_key = read_credential(profile.openrouter_key_credential)",
+        "        if False:\n            openrouter_key = None",
+        [f"{TRU_T}test_bot_refuses_to_start_without_its_credentials_and_corpus[no-openrouter-key]"],
+    ),
+    (
+        MAIN,
+        "    if not args.test_answers:\n        try:\n            corpus = open_corpus(",
+        "    if False:\n        try:\n            corpus = open_corpus(",
+        [f"{TRU_T}test_bot_refuses_to_start_without_its_credentials_and_corpus[corpus-missing]"],
+    ),
+    (
+        MAIN,
+        "        token = read_credential(profile.discord_token_credential)",
+        '        token = "fake"',
+        [f"{TRU_T}test_bot_refuses_to_start_without_its_credentials_and_corpus[no-discord-token]"],
+    ),
+    (
+        CRED,
+        '    if not value.isprintable() or " " in value:',
+        "    if False:",
+        [f"{TRU_T}test_credential_with_paste_markers_is_rejected_without_revealing_it"],
     ),
 ]
 

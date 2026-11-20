@@ -1,0 +1,56 @@
+# Example player-facing campaign bot profile. Every ID and hash below is fake.
+# Real profiles live outside the repo (see docs/RUNBOOK.md) and are never committed.
+
+schema_version = 1
+profile_id = "example-campaign"
+campaign_id = "example-campaign"
+bot_user_id = 111111111111111111
+guild_id = 222222222222222222
+paid_enabled = false
+state_path = "/var/lib/discord-session-kb/example-campaign/state/state.sqlite3"
+
+[credentials]
+# systemd credential names ($CREDENTIALS_DIRECTORY/<name>), never secret values.
+discord_token = "example-discord-token"
+openrouter_key = "example-openrouter-key"
+
+[access]
+channel_ids = [333333333333333333]
+role_ids = [444444444444444444]
+
+[limits]
+max_input_chars = 1500
+max_event_age_seconds = 120
+user_cooldown_seconds = 15
+static_reply_cooldown_seconds = 60
+max_active_requests = 1
+max_waiting_requests = 2
+queued_expiry_seconds = 120
+request_deadline_seconds = 90
+min_seconds_to_dispatch = 10
+max_paid_calls_per_request = 5
+max_input_tokens_per_call = 10000
+max_output_tokens_per_call = 1200
+
+[retention]
+metadata_days = 60
+
+[model]
+# OpenRouter model IDs (D11); baseline refined in Stage 4 eval.
+answer_model = "google/gemini-3.8-flash"
+classifier_model = "google/gemini-3.1-flash-lite"
+# A number from 0 to 2, or "omit" for models whose ZDR endpoint rejects it.
+answer_temperature = "omit"
+classifier_temperature = 0.1
+# Reasoning effort on answer-model calls: minimal, low, medium, high, or "omit".
+answer_reasoning = "low"
+
+[corpus]
+# Player-facing corpus built by `session-kb build`; sha256 must match its .manifest.json.
+corpus_path = "/var/lib/discord-session-kb/example-campaign/corpora/current.sqlite"
+corpus_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+
+[audit]
+# D13: temporary audit mode. Records accepted questions, outcomes, raw replies, lookups,
+# and cited evidence IDs for 2 calendar months. Turn off once answers are trusted.
+enabled = true

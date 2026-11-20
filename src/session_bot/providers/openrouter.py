@@ -8,11 +8,15 @@ configuration. Request and response bodies are never logged.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 import aiohttp
+
+from session_bot.usage import KeyUsage, UsageUnavailable, parse_key_response
 
 API_BASE = "https://openrouter.ai/api/v1"
 APP_TITLE = "discord-game-session-knowledge-bot"
@@ -22,6 +26,7 @@ PROVIDER_PREFERENCES: dict[str, Any] = {
     "require_parameters": True,
 }
 DEFAULT_TIMEOUT_SECONDS = 120.0
+USAGE_CACHE_SECONDS = 60
 _BILLING_REFUSED_STATUSES = frozenset({401, 402, 403})
 
 
@@ -272,3 +277,42 @@ class OpenRouterProvider:
         except ValueError:
             raise ProviderError("OpenRouter response was not JSON", ambiguous=True) from None
         return parse_completion(data)
+
+
+class KeyUsageService:
+    """`@bot usage`: reads this campaign's OpenRouter key only (`GET /key`), cached 60 s."""
+
+    def __init__(
+        self,
+        session: HttpSession,
+        api_key: str,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        if not api_key.strip():
+            raise ValueError("OpenRouter api_key must be non-empty")
+        self._session = session
+        self._headers = {"Authorization": f"Bearer {api_key.strip()}"}
+        self._monotonic = monotonic
+        self._now = now
+        self._cached: tuple[float, KeyUsage, datetime] | None = None
+
+    async def lookup(self) -> tuple[KeyUsage, datetime]:
+        if self._cached is not None and self._monotonic() - self._cached[0] < USAGE_CACHE_SECONDS:
+            return self._cached[1], self._cached[2]
+        try:
+            async with self._session.get(f"{API_BASE}/key", headers=self._headers) as response:
+                status = int(response.status)
+                raw = await response.text()
+        except (aiohttp.ClientError, TimeoutError):
+            raise UsageUnavailable("could not reach OpenRouter") from None
+        if status != 200:
+            raise UsageUnavailable(f"OpenRouter HTTP {status}")
+        try:
+            usage = parse_key_response(json.loads(raw))
+        except ValueError:
+            raise UsageUnavailable("OpenRouter response was not JSON") from None
+        retrieved = self._now()
+        self._cached = (self._monotonic(), usage, retrieved)
+        return usage, retrieved

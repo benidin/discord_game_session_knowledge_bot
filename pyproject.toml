@@ -10,6 +10,7 @@ dependencies = [
 
 [project.scripts]
 session-kb = "session_bot.ingest.__main__:main"
+session-kb-admin = "session_bot.admin:main"
 
 [dependency-groups]
 dev = [
