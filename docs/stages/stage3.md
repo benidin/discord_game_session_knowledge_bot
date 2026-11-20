@@ -1,7 +1,7 @@
 # Stage 3 — Bot Foundation & Discord Plumbing
 
 Date: 2026-11-20  
-Branch: working tree on `stage/stage2` (Stage 3 implementation ready for commit on `stage/stage3`)
+Branch: `stage/stage3`
 
 ## Goal
 
@@ -28,10 +28,13 @@ network-free unit/integration tests and red/green mutation checks.
   (`"get rekt bitch"`).
 - `src/session_bot/admission.py` — `Admission` semaphore/queue/per-user cooldown/expiry and
   `StaticReplyLimiter`.
-- `src/session_bot/state.py` — `StateStore` and single-thread `StateRunner` (`SCHEMA_VERSION = 1`),
-  covering durable message deduplication (`invocations`), pre-dispatch `attempts` ledger,
-  `recover_after_restart()`, branching conversation `turns` + recursive CTE `branch()`,
-  `output_messages`, rolling expiry renewal, `forget_conversation()`, `audit_records`, and `reports`.
+- `src/session_bot/state.py` — `StateStore` (`PRAGMA cache_size = -4000`) and single-thread
+  `StateRunner` (`SCHEMA_VERSION = 1`), covering durable message deduplication (`invocations`),
+  pre-dispatch `attempts` ledger, `recover_after_restart()`, branching conversation `turns` +
+  recursive CTE `branch()`, `output_messages`, rolling expiry renewal across `conversations`,
+  linked `audit_records`, and `reports`, `forget_conversation()`, `audit_records`, `reports`, and
+  `purge_expired_audit()` (`PurgeResult`, cascading expired conversations and `metadata_retention_days`
+  terminal invocation/attempt cleanup).
 - `src/session_bot/usage.py` — allowlisted `parse_key_response()` and `format_usage()` using
   Discord `<t:...:f>` timestamps and campaign-scoped wording without revealing key labels.
 - `src/session_bot/providers/openrouter.py` — added `USAGE_CACHE_SECONDS = 60` and
@@ -46,30 +49,31 @@ network-free unit/integration tests and red/green mutation checks.
   audit logging.
 - `src/session_bot/discord_transport.py` — `SessionBotClient` (`guilds` + `guild_messages` intents
   only, zero message/member caches, `AllowedMentions.none()`), `to_incoming()` (same-channel
-  default references only), `split_message()`, `DiscordSender`, `RoleChecker`, and content-free
-  `on_error` logging.
+  default references only), `split_message()`, `DiscordSender` (including awaiting cancelled
+  typing task teardown), `RoleChecker`, and content-free `on_error` logging.
 - `src/session_bot/testmode.py` — `stage3_answerer()` for `--test-answers` dry-run verification
   (including `long test` multi-part splitting) with zero corpus or LLM calls.
 - `src/session_bot/admin.py` — `session-kb-admin` CLI (`validate`, `forget [--yes]`, `audit`,
-  `purge-expired`).
+  `purge-expired` passing `profile.metadata_retention_days`).
 - `src/session_bot/__main__.py` — `python -m session_bot --profile PATH [--test-answers]`
   entrypoint validating credentials and read-only player-audience corpus (`open_corpus()` with
   SHA-256, `campaign_id`, and `audience == "player"` checks) before connecting to Discord.
-- `tests/` — added `tests/__init__.py`, `tests/fakes.py`, and 114 new network-free tests across
+- `tests/` — added `tests/__init__.py`, `tests/fakes.py`, and 119 new network-free tests across
   `test_profile_config.py`, `test_gate.py`, `test_admission.py`, `test_retention.py`,
   `test_state.py`, `test_bounded.py`, `test_usage.py`, `test_transport.py` (including recursive
   `src/session_bot/**/*.py` static check for history/fetch/broad intents), `test_pipeline.py`,
   `test_admin.py`, and `test_run.py`.
-- `scripts/redgreen.py` — added mutations `m55`–`m141` covering all 114 new Stage 3 tests and
+- `scripts/redgreen.py` — added mutations `m55`–`m148` covering all 119 new Stage 3 tests and
   updated `m34` / `m41` anchors for uniqueness.
 
 ## Verification (Automated / Network-Free)
 
-- `uv run --offline pytest`: 170 passed (56 Stage 1–2 + 114 Stage 3, network-free).
+- `uv run --offline pytest`: 175 passed (56 Stage 1–2 + 119 Stage 3, network-free).
 - `uv run --offline ruff check`: 0 issues.
 - `uv run --offline mypy`: 0 issues (`mypy --strict`, 45 source files).
-- `uv run --offline python scripts/redgreen.py --all`: 170 collected tests, all 170 verified red
-  under targeted mutation and green on unmodified code.
+- `uv run --offline python scripts/redgreen.py --all` (initial 170 tests) + targeted
+  `uv run --offline python scripts/redgreen.py ...` on the 6 new/changed hardening tests
+  (`m90`, `m142`–`m148`): all verified red under targeted mutation and green on unmodified code.
 
 ## Live Checks Not Run
 

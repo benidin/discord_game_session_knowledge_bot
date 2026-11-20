@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from session_bot.retention import conversation_expiry
@@ -163,6 +163,14 @@ class ConversationSummary:
     expires_at: str
 
 
+@dataclass(frozen=True)
+class PurgeResult:
+    conversations: int
+    audit_records: int
+    reports: int
+    invocations: int
+
+
 def _ts(when: datetime) -> str:
     """Fixed-width UTC timestamp so stored values compare correctly as text."""
     if when.tzinfo is None:
@@ -205,6 +213,7 @@ class StateStore:
                 conn.execute("COMMIT")
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("PRAGMA synchronous = FULL")
+            conn.execute("PRAGMA cache_size = -4000")
         except sqlite3.DatabaseError as exc:
             conn.close()
             raise StateError(f"state database {path} is unusable: {exc}") from None
@@ -401,9 +410,20 @@ class StateStore:
                 [(mid, turn.turn_id, i) for i, mid in enumerate(output_message_ids)],
             )
             if renew:
+                expiry = _ts(conversation_expiry(now))
                 self._conn.execute(
                     "UPDATE conversations SET expires_at = MAX(expires_at, ?) WHERE id = ?",
-                    (_ts(conversation_expiry(now)), turn.conversation_id),
+                    (expiry, turn.conversation_id),
+                )
+                self._conn.execute(
+                    "UPDATE audit_records SET expires_at = MAX(expires_at, ?)"
+                    " WHERE conversation_id = ?",
+                    (expiry, turn.conversation_id),
+                )
+                self._conn.execute(
+                    "UPDATE reports SET expires_at = MAX(expires_at, ?)"
+                    " WHERE conversation_id = ?",
+                    (expiry, turn.conversation_id),
                 )
 
     def find_answer_turn(
@@ -473,30 +493,42 @@ class StateStore:
 
     # Audit mode (D13)
 
+    def _linked_expiry(self, conversation_id: int | None, now: datetime) -> str:
+        expiry = _ts(conversation_expiry(now))
+        if conversation_id is None:
+            return expiry
+        row = self._conn.execute(
+            "SELECT expires_at FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        return expiry if row is None else max(str(row[0]), expiry)
+
     def record_audit(self, entry: AuditEntry, now: datetime) -> None:
-        self._conn.execute(
-            "INSERT INTO audit_records (invocation_id, conversation_id, guild_id, channel_id,"
-            " message_id, author_id, question, outcome, reason, posted_text, model_replies,"
-            " evidence, lookups, created_at, expires_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                entry.invocation_id,
-                entry.conversation_id,
-                entry.guild_id,
-                entry.channel_id,
-                entry.message_id,
-                entry.author_id,
-                entry.question,
-                entry.outcome,
-                entry.reason,
-                entry.posted_text,
-                json.dumps(entry.model_replies),
-                json.dumps(entry.evidence),
-                json.dumps(entry.lookups),
-                _ts(now),
-                _ts(conversation_expiry(now)),
-            ),
-        )
+        with self._transaction():
+            expires_at = self._linked_expiry(entry.conversation_id, now)
+            self._conn.execute(
+                "INSERT INTO audit_records (invocation_id, conversation_id, guild_id, channel_id,"
+                " message_id, author_id, question, outcome, reason, posted_text, model_replies,"
+                " evidence, lookups, created_at, expires_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    entry.invocation_id,
+                    entry.conversation_id,
+                    entry.guild_id,
+                    entry.channel_id,
+                    entry.message_id,
+                    entry.author_id,
+                    entry.question,
+                    entry.outcome,
+                    entry.reason,
+                    entry.posted_text,
+                    json.dumps(entry.model_replies),
+                    json.dumps(entry.evidence),
+                    json.dumps(entry.lookups),
+                    _ts(now),
+                    expires_at,
+                ),
+            )
 
     def add_report(
         self,
@@ -509,21 +541,25 @@ class StateStore:
         reason: str,
         now: datetime,
     ) -> None:
-        self._conn.execute(
-            "INSERT INTO reports (guild_id, channel_id, reporter_id, answer_message_id, turn_id,"
-            " conversation_id, reason, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                guild_id,
-                channel_id,
-                reporter_id,
-                answer_message_id,
-                None if turn is None else turn.turn_id,
-                None if turn is None else turn.conversation_id,
-                reason,
-                _ts(now),
-                _ts(conversation_expiry(now)),
-            ),
-        )
+        conversation_id = None if turn is None else turn.conversation_id
+        with self._transaction():
+            expires_at = self._linked_expiry(conversation_id, now)
+            self._conn.execute(
+                "INSERT INTO reports (guild_id, channel_id, reporter_id, answer_message_id,"
+                " turn_id, conversation_id, reason, created_at, expires_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    guild_id,
+                    channel_id,
+                    reporter_id,
+                    answer_message_id,
+                    None if turn is None else turn.turn_id,
+                    conversation_id,
+                    reason,
+                    _ts(now),
+                    expires_at,
+                ),
+            )
 
     def audit_log(self, now: datetime, limit: int) -> list[dict[str, object]]:
         """Return unexpired audit records and reports, newest first."""
@@ -552,17 +588,44 @@ class StateStore:
                 record[key] = json.loads(str(record[key]))
         return reports + records
 
-    def purge_expired_audit(self, now: datetime) -> tuple[int, int]:
+    def purge_expired_audit(
+        self, now: datetime, metadata_retention_days: int | None = None
+    ) -> PurgeResult:
+        cutoff = _ts(now)
         with self._transaction():
+            conversations = self._conn.execute(
+                "DELETE FROM conversations WHERE expires_at <= ?",
+                (cutoff,),
+            ).rowcount
             records = self._conn.execute(
                 "DELETE FROM audit_records WHERE expires_at <= ?",
-                (_ts(now),),
+                (cutoff,),
             ).rowcount
             reports = self._conn.execute(
                 "DELETE FROM reports WHERE expires_at <= ?",
-                (_ts(now),),
+                (cutoff,),
             ).rowcount
-        return records, reports
+            invocations = 0
+            if metadata_retention_days is not None:
+                meta_cutoff = _ts(now - timedelta(days=metadata_retention_days))
+                self._conn.execute(
+                    "DELETE FROM attempts WHERE invocation_id IN ("
+                    " SELECT id FROM invocations"
+                    " WHERE updated_at <= ? AND status NOT IN ('accepted', 'running')"
+                    ")",
+                    (meta_cutoff,),
+                )
+                invocations = self._conn.execute(
+                    "DELETE FROM invocations"
+                    " WHERE updated_at <= ? AND status NOT IN ('accepted', 'running')",
+                    (meta_cutoff,),
+                ).rowcount
+        return PurgeResult(
+            conversations=conversations,
+            audit_records=records,
+            reports=reports,
+            invocations=invocations,
+        )
 
 
 class StateRunner:

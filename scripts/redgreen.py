@@ -971,6 +971,50 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
         "    if False:",
         [f"{TRU_T}test_credential_with_paste_markers_is_rejected_without_revealing_it"],
     ),
+    (
+        ST,
+        '            conn.execute("PRAGMA cache_size = -4000")',
+        '            conn.execute("PRAGMA cache_size = -2000")',
+        [f"{TS_T}test_state_database_caps_sqlite_page_cache"],
+    ),
+    (
+        ST,
+        '                self._conn.execute(\n                    "UPDATE audit_records SET expires_at = MAX(expires_at, ?)"\n                    " WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )\n                self._conn.execute(\n                    "UPDATE reports SET expires_at = MAX(expires_at, ?)"\n                    " WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )',
+        "                pass",
+        [f"{TS_T}test_linked_audit_and_reports_share_rolling_conversation_retention"],
+    ),
+    (
+        ST,
+        "        return expiry if row is None else max(str(row[0]), expiry)",
+        "        return expiry",
+        [f"{TS_T}test_linked_audit_and_reports_share_rolling_conversation_retention"],
+    ),
+    (
+        ST,
+        '                "DELETE FROM conversations WHERE expires_at <= ?",',
+        '                "DELETE FROM conversations WHERE expires_at < \'\'",',
+        [f"{TS_T}test_linked_audit_and_reports_share_rolling_conversation_retention"],
+    ),
+    (
+        ST,
+        "            if metadata_retention_days is not None:",
+        "            if False:",
+        [f"{TS_T}test_purge_expired_deletes_old_terminal_invocations_and_attempts_only"],
+    ),
+    (
+        ADMN,
+        "                now, metadata_retention_days=profile.metadata_retention_days",
+        "                now, metadata_retention_days=60",
+        [
+            f"{TAD_T}test_purge_expired_cli_deletes_expired_conversations_audits_reports_and_metadata"
+        ],
+    ),
+    (
+        TRN,
+        "        finally:\n            task.cancel()\n            with contextlib.suppress(asyncio.CancelledError):\n                await task",
+        "        finally:\n            task.cancel()",
+        [f"{TTR_T}test_typing_context_awaits_task_cancellation_on_exit"],
+    ),
 ]
 
 BAD_RED = (

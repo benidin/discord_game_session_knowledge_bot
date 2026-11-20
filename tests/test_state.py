@@ -9,6 +9,7 @@ import pytest
 from session_bot.state import (
     AuditEntry,
     InvocationKey,
+    PurgeResult,
     StateError,
     StateStore,
     TurnRef,
@@ -193,5 +194,122 @@ def test_audit_records_expire_and_can_be_purged(tmp_path: Path) -> None:
     later = START + timedelta(days=62)
     assert len(store.audit_log(START + timedelta(days=60), 50)) == 2
     assert store.audit_log(later, 50) == []
-    assert store.purge_expired_audit(later) == (1, 1)
+    assert store.purge_expired_audit(later) == PurgeResult(
+        conversations=0, audit_records=1, reports=1, invocations=0
+    )
+    store.close()
+
+
+def test_state_database_caps_sqlite_page_cache(tmp_path: Path) -> None:
+    store = StateStore.open(tmp_path / "state.sqlite3")
+    assert store._conn.execute("PRAGMA cache_size").fetchone() == (-4000,)
+    store.close()
+
+
+def test_linked_audit_and_reports_share_rolling_conversation_retention(tmp_path: Path) -> None:
+    store = StateStore.open(tmp_path / "state.sqlite3")
+    first = store.save_turn(
+        guild_id=GUILD_ID,
+        channel_id=CHANNEL_ID,
+        question_message_id=1,
+        question="q1",
+        answer="a1",
+        parent=None,
+        now=START,
+    )
+    store.record_posted(first, [101], START)
+    store.record_audit(audit_entry(1, first.conversation_id), START)
+    store.add_report(
+        guild_id=GUILD_ID,
+        channel_id=CHANNEL_ID,
+        reporter_id=USER_ID,
+        answer_message_id=101,
+        turn=first,
+        reason="early flag",
+        now=START,
+    )
+    store.record_audit(audit_entry(99), START)  # unlinked control
+
+    later = START + timedelta(days=40)
+    second = store.save_turn(
+        guild_id=GUILD_ID,
+        channel_id=CHANNEL_ID,
+        question_message_id=2,
+        question="q2",
+        answer="a2",
+        parent=first,
+        now=later,
+    )
+    store.record_posted(second, [102], later)
+    # New entries linked to the renewed conversation inherit its later expiry even if now=START.
+    store.record_audit(audit_entry(2, second.conversation_id), START)
+    store.add_report(
+        guild_id=GUILD_ID,
+        channel_id=CHANNEL_ID,
+        reporter_id=USER_ID,
+        answer_message_id=102,
+        turn=second,
+        reason="second flag",
+        now=START,
+    )
+
+    at_first_expiry = START + timedelta(days=62)
+    assert len(store.audit_log(at_first_expiry, 50)) == 4
+    assert store.purge_expired_audit(at_first_expiry) == PurgeResult(
+        conversations=0, audit_records=1, reports=0, invocations=0
+    )
+    assert store.find_answer_turn(GUILD_ID, CHANNEL_ID, 101, at_first_expiry) == first
+
+    after_renewed_expiry = later + timedelta(days=62)
+    assert store.audit_log(after_renewed_expiry, 50) == []
+    assert store.purge_expired_audit(after_renewed_expiry) == PurgeResult(
+        conversations=1, audit_records=2, reports=2, invocations=0
+    )
+    assert store.conversation_for_message(101) is None
+    assert store._conn.execute("SELECT COUNT(*) FROM turns").fetchone() == (0,)
+    assert store._conn.execute("SELECT COUNT(*) FROM output_messages").fetchone() == (0,)
+    store.close()
+
+
+def test_purge_expired_deletes_old_terminal_invocations_and_attempts_only(tmp_path: Path) -> None:
+    store = StateStore.open(tmp_path / "state.sqlite3")
+    later = START + timedelta(days=40)
+
+    def add_inv(msg_id: int, status: str, updated_at: object, *, with_attempt: bool) -> int:
+        inv_id = store.claim_invocation(
+            InvocationKey(BOT_ID, GUILD_ID, CHANNEL_ID, msg_id), USER_ID, START
+        )
+        assert inv_id is not None
+        if with_attempt:
+            att_id = store.begin_attempt(inv_id, "answer", 5, START)
+            assert att_id is not None
+            if status in ("completed", "failed"):
+                store.finish_attempt(att_id, status, START)
+        if status != "accepted":
+            assert isinstance(updated_at, type(START))
+            store.set_invocation_status(inv_id, status, updated_at)
+        return inv_id
+
+    old_done = add_inv(1, "completed", START, with_attempt=True)
+    old_failed = add_inv(2, "failed", START, with_attempt=True)
+    old_running = add_inv(3, "running", START, with_attempt=True)
+    old_accepted = add_inv(4, "accepted", START, with_attempt=False)
+    fresh_done = add_inv(5, "completed", later, with_attempt=True)
+
+    cutoff_now = START + timedelta(days=60)
+    assert store.purge_expired_audit(cutoff_now) == PurgeResult(
+        conversations=0, audit_records=0, reports=0, invocations=0
+    )
+    assert store.purge_expired_audit(cutoff_now, metadata_retention_days=60) == PurgeResult(
+        conversations=0, audit_records=0, reports=0, invocations=2
+    )
+    assert store.invocation_status(old_done) is None
+    assert store.invocation_status(old_failed) is None
+    assert store.invocation_status(old_running) == "running"
+    assert store.invocation_status(old_accepted) == "accepted"
+    assert store.invocation_status(fresh_done) == "completed"
+    assert store.attempts_for(old_done) == []
+    assert store.attempts_for(old_failed) == []
+    assert store.attempts_for(old_running) == [("answer", "dispatched")]
+    assert store.attempts_for(fresh_done) == [("answer", "completed")]
     store.close()

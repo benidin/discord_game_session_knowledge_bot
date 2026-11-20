@@ -25,7 +25,9 @@ def main(argv: list[str] | None = None) -> int:
     forget.add_argument("--yes", action="store_true", help="delete without asking again")
     audit = commands.add_parser("audit", help="print audit records and reports as JSON lines")
     audit.add_argument("--limit", type=int, default=200, help="newest records to show")
-    commands.add_parser("purge-expired", help="delete expired audit records and reports")
+    commands.add_parser(
+        "purge-expired", help="delete expired conversations, audit records, and reports"
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -57,8 +59,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(record, ensure_ascii=False))
             return 0
         if args.command == "purge-expired":
-            records, reports = store.purge_expired_audit(now)
-            print(f"deleted {records} audit record(s) and {reports} report(s)")
+            purged = store.purge_expired_audit(
+                now, metadata_retention_days=profile.metadata_retention_days
+            )
+            print(
+                f"deleted {purged.conversations} conversation(s), "
+                f"{purged.audit_records} audit record(s), "
+                f"{purged.reports} report(s), and "
+                f"{purged.invocations} invocation(s)"
+            )
             return 0
         found = store.conversation_for_message(args.message_id)
         if found is None:

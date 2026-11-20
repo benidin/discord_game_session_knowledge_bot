@@ -143,6 +143,8 @@ class DiscordSender:
             yield
         finally:
             task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 class RoleChecker:

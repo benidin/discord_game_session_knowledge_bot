@@ -4,9 +4,8 @@ Updated: 2026-11-20, America/New_York.
 
 ## Current Stage
 
-**Stage 3 (Bot Foundation & Discord Plumbing) offline implementation & verification complete**
-in the working tree on `stage/stage2` (ready to commit to `stage/stage3`; `.git/index.lock`
-cannot be written from inside the agent sandbox).
+**Stage 3 (Bot Foundation & Discord Plumbing) offline implementation, hardening & verification complete**
+on branch `stage/stage3`.
 
 Live Discord `--test-answers` dry-run remains open before closing Stage 3 live acceptance. Both
 sibling repositories (`discord_rpg_rules_bot` and `discord_rpg_transcription`) remain untouched.
@@ -28,17 +27,27 @@ See [docs/stages/stage3.md](docs/stages/stage3.md) for the full inventory:
   cacheless minimal-intent Discord adapter (`discord_transport.py`), `--test-answers` dry-run
   mode (`testmode.py`), operator CLI (`admin.py`), and `python -m session_bot` entrypoint
   (`__main__.py`).
-- Added 114 network-free tests across 11 new test files (including recursive static source check
+- Added 119 network-free tests across 11 new test files (including recursive static source check
   for `.history()`, `fetch_message`, `.resolved`, and broad intents) and matching `redgreen.py`
-  mutations (`m55`–`m141`).
+  mutations (`m55`–`m148`).
+- Stage 3 hardening fixes:
+  - Extended rolling conversation expiry renewal in `StateStore.record_posted(..., renew=True)` to
+    linked `audit_records` and `reports`, and updated `record_audit()` / `add_report()` to inherit
+    `MAX(c.expires_at, _ts(conversation_expiry(now)))` when linked to a conversation.
+  - Updated `StateStore.purge_expired_audit()` (returning `PurgeResult`) and `session-kb-admin
+    purge-expired` to delete expired `conversations` (cascading to `turns` / `output_messages`)
+    and wire `Profile.metadata_retention_days` (`[retention] metadata_days`) to purge terminal
+    `invocations` and their `attempts`.
+  - Enforced `PRAGMA cache_size = -4000` (~4 MiB page cache cap) in `StateStore.open()`.
+  - Awaited the cancelled `keep_typing()` task on teardown in `DiscordSender.typing()`.
 
 ## Checks Run
 
-- `uv run --offline pytest` — 170 passed (56 Stage 1–2 + 114 Stage 3, network-free).
+- `uv run --offline pytest` — 175 passed (56 Stage 1–2 + 119 Stage 3, network-free).
 - `uv run --offline ruff check` — 0 errors.
 - `uv run --offline mypy` — 0 errors (`strict = true`, 45 source files).
-- `uv run --offline python scripts/redgreen.py --all` — all 170 collected tests verified red
-  under targeted mutation and green on unmodified code.
+- `uv run --offline python scripts/redgreen.py` — 170 initial tests verified via `--all`, and the
+  6 new/changed hardening tests verified red (`m90`, `m142`–`m148`) then green.
 
 ## Live Checks Not Run
 
@@ -49,10 +58,9 @@ See [docs/stages/stage3.md](docs/stages/stage3.md) for the full inventory:
 
 ## Blockers / Open Decisions
 
-- None blocking Stage 3 live dry-run or Stage 4. (Local git branch switch/commit needs to be
-  run outside the sandbox because `.git/index.lock` creation is blocked inside it.)
+- None blocking Stage 3 live dry-run or Stage 4.
 
 ## Next Concrete Action
 
-Commit Stage 3 on `stage/stage3`, run the live Discord `--test-answers` dry-run (`$0` paid calls),
+Run the live Discord `--test-answers` dry-run (`$0` paid calls) on `stage/stage3`,
 and begin **Stage 4** (`scope.py`, `prompts.py`, `answering.py`, `knowledge/formatting.py`).

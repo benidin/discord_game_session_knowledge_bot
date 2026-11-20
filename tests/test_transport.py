@@ -189,6 +189,39 @@ def test_typing_failure_never_stops_the_answer() -> None:
     assert asyncio.run(scenario()) == "answered"
 
 
+class BlockingTypingChannel(FakeChannel):
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = asyncio.Event()
+        self.cleaned_up = False
+
+    async def typing(self) -> None:
+        self.typings += 1
+        self.started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            self.cleaned_up = True
+
+
+def test_typing_context_awaits_task_cancellation_on_exit() -> None:
+    channel = BlockingTypingChannel()
+
+    async def scenario() -> tuple[bool, list[asyncio.Task[Any]]]:
+        async with sender_for(channel).typing(CHANNEL_ID):
+            await channel.started.wait()
+        pending = [
+            task
+            for task in asyncio.all_tasks()
+            if task is not asyncio.current_task() and not task.done()
+        ]
+        return channel.cleaned_up, pending
+
+    cleaned_up, pending = asyncio.run(scenario())
+    assert cleaned_up is True
+    assert pending == []
+
+
 def checker(tmp_path: Path, fetch: Any, guild_present: bool = True) -> RoleChecker:
     guild = SimpleNamespace(fetch_member=fetch)
     client = SimpleNamespace(get_guild=lambda guild_id: guild if guild_present else None)
