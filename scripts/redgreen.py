@@ -356,6 +356,30 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
         'if False:\n        filters.append("AND e.status = ?")',
         [f"{TS2}test_stage2_retrieval_operations_and_cli_benchmark"],
     ),
+    (
+        EXT,
+        'if seq in event_seqs:\n            raise ExtractionValidationError(f"duplicate event seq {seq}")',
+        'if False:\n            raise ExtractionValidationError(f"duplicate event seq {seq}")',
+        [f"{TE}test_extractor_rejects_duplicate_or_nonpositive_event_seq"],
+    ),
+    (
+        EXT,
+        'if suffix.startswith("T") and suffix[1:].isdigit() and suffix in seg_by_suffix:',
+        "if False:",
+        [f"{TE}test_extractor_preserves_cache_hit_when_session_num_pinned"],
+    ),
+    (
+        BLD,
+        'elif status in ("superseded", "rejected"):\n                    for rk in rule_eids:',
+        "elif False:\n                    for rk in rule_eids:",
+        [f"{TS2}test_snapshot_evicts_superseded_rulings_and_resolved_items"],
+    ),
+    (
+        BLD,
+        "target_eid = name_kind_lookup.get((ent.kind, slugify_id(ent.canonical_name)))",
+        "target_eid = None",
+        [f"{TS2}test_builder_avoids_entity_slug_collision_and_merges_punctuation_variants"],
+    ),
 ]
 
 BAD_RED = (

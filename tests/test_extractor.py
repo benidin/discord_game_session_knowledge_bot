@@ -13,19 +13,29 @@ import pytest
 from session_bot.ingest.builder import build_corpus
 from session_bot.ingest.extractor import (
     EXTRACTOR_VERSION,
+    ExtractedEvent,
     ExtractionError,
     ExtractionValidationError,
+    SessionExtraction,
+    TokenUsage,
     build_review_report,
     extract_campaign,
     format_campaign_names_aid,
     format_review_report,
     load_campaign_names,
     load_sidecar,
+    validate_session_extraction,
 )
-from session_bot.ingest.overrides import CampaignConfig, ExtractionConfig, PlayerMapping
+from session_bot.ingest.overrides import (
+    CampaignConfig,
+    ExtractionConfig,
+    PlayerMapping,
+    SessionOverride,
+)
 from session_bot.ingest.transcription_reader import discover_sessions
 from session_bot.knowledge.corpus import open_corpus
 from session_bot.knowledge.retrieval import resolve_entities
+from session_bot.knowledge.schema import SCHEMA_VERSION, session_prefix
 from session_bot.providers.openrouter import CompletionRequest, CompletionResponse, ProviderError
 
 
@@ -764,3 +774,216 @@ def test_review_report_highlights_gaps_uncertain_rulings_and_conflicts(tmp_path:
     assert "Ball Strong" in text
     assert "Audio gap" in text
     assert "ruling_conflict" in text
+
+
+def test_extractor_rejects_duplicate_or_nonpositive_event_seq(tmp_path: Path) -> None:
+    captures = tmp_path / "captures"
+    _make_session(
+        captures,
+        "session-73",
+        session_id="sess-73",
+        started_at="2026-09-24T19:00:00Z",
+        lines=[
+            (1_000_000, 3_000_000, "p1", "First event."),
+            (4_000_000, 6_000_000, "p2", "Second event."),
+        ],
+    )
+    cfg = _cfg(captures)
+    sessions = discover_sessions(cfg).sessions
+    prefix = session_prefix(sessions[0].session_num, "sess-73")
+
+    def _dup_seq(_req: CompletionRequest, _n: int) -> CompletionResponse:
+        return CompletionResponse(
+            text=_valid_payload(
+                events=[
+                    {
+                        "seq": 1,
+                        "scene_seq": 0,
+                        "category": "decision",
+                        "status": "confirmed",
+                        "quest_effect": "none",
+                        "summary": "Event one.",
+                        "confidence": "high",
+                        "entity_refs": [],
+                        "evidence_segment_ids": [f"{prefix}-T0001"],
+                        "uncertain_reason": "",
+                    },
+                    {
+                        "seq": 1,
+                        "scene_seq": 0,
+                        "category": "decision",
+                        "status": "confirmed",
+                        "quest_effect": "none",
+                        "summary": "Event two with duplicate seq.",
+                        "confidence": "high",
+                        "entity_refs": [],
+                        "evidence_segment_ids": [f"{prefix}-T0002"],
+                        "uncertain_reason": "",
+                    },
+                ]
+            ),
+            finish_reason="stop",
+        )
+
+    with pytest.raises(ExtractionValidationError, match="duplicate event seq 1"):
+        asyncio.run(
+            extract_campaign(
+                config=cfg,
+                sessions=sessions,
+                client=_ScriptedClient(_dup_seq),
+                sidecars_dir=tmp_path / "extracted",
+            )
+        )
+
+    dup_sidecar = SessionExtraction(
+        schema_version=SCHEMA_VERSION,
+        extractor_version=EXTRACTOR_VERSION,
+        campaign_id="abomination-vaults",
+        session_id="sess-73",
+        session_num=73,
+        source_hash="h73",
+        model_id="google/gemini-3.8-flash",
+        extracted_at_utc="2026-11-20T00:00:00Z",
+        token_usage=TokenUsage(),
+        stopping_point="",
+        party_location="",
+        immediate_objective="",
+        entities=(),
+        scenes=(),
+        events=(
+            ExtractedEvent(
+                seq=1,
+                scene_seq=None,
+                category="decision",
+                status="confirmed",
+                quest_effect="none",
+                summary="Event A.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=(),
+                evidence_segment_ids=("S73-T0001",),
+                start_us=1_000_000,
+                end_us=3_000_000,
+            ),
+            ExtractedEvent(
+                seq=1,
+                scene_seq=None,
+                category="decision",
+                status="confirmed",
+                quest_effect="none",
+                summary="Event B.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=(),
+                evidence_segment_ids=("S73-T0002",),
+                start_us=4_000_000,
+                end_us=6_000_000,
+            ),
+        ),
+        review_flags=(),
+    )
+    with pytest.raises(ExtractionValidationError, match="invalid or duplicate event seq 1"):
+        validate_session_extraction(
+            dup_sidecar,
+            valid_segment_ids=frozenset({"S73-T0001", "S73-T0002"}),
+        )
+
+
+def test_extractor_preserves_cache_hit_when_session_num_pinned(tmp_path: Path) -> None:
+    captures = tmp_path / "captures"
+    _make_session(
+        captures,
+        "session-unnumbered",
+        session_id="sess-unnumbered",
+        started_at="2026-09-24T19:00:00Z",
+        lines=[(1_000_000, 4_000_000, "p1", "Pinned later.")],
+    )
+    cfg = _cfg(captures)
+    sessions = discover_sessions(cfg).sessions
+    sidecars_dir = tmp_path / "extracted"
+    unpinned_prefix = session_prefix(None, "sess-unnumbered")
+    unpinned_seg = f"{unpinned_prefix}-T0001"
+
+    def _first(_req: CompletionRequest, _n: int) -> CompletionResponse:
+        return CompletionResponse(
+            text=_valid_payload(
+                entities=[
+                    {
+                        "local_id": "npc-1",
+                        "kind": "npc",
+                        "canonical_name": "Skrawng",
+                        "short_description": "Kobold",
+                        "aliases": [],
+                        "evidence_segment_ids": [unpinned_seg],
+                        "uncertain": False,
+                    }
+                ],
+                scenes=[
+                    {
+                        "seq": 1,
+                        "title": "Intro",
+                        "location": "Vaults",
+                        "synopsis": "Met Skrawng.",
+                        "start_segment_id": unpinned_seg,
+                        "end_segment_id": unpinned_seg,
+                    }
+                ],
+                events=[
+                    {
+                        "seq": 1,
+                        "scene_seq": 1,
+                        "category": "npc_interaction",
+                        "status": "confirmed",
+                        "quest_effect": "none",
+                        "summary": "Met Skrawng.",
+                        "confidence": "high",
+                        "entity_refs": ["npc-1"],
+                        "evidence_segment_ids": [unpinned_seg],
+                        "uncertain_reason": "",
+                    }
+                ],
+            ),
+            finish_reason="stop",
+        )
+
+    batch1 = asyncio.run(
+        extract_campaign(
+            config=cfg,
+            sessions=sessions,
+            client=_ScriptedClient(_first),
+            sidecars_dir=sidecars_dir,
+        )
+    )
+    assert batch1.extracted_sessions == ("sess-unnumbered",)
+    assert batch1.total_calls == 1
+
+    # Now pin session_num = 73; cache must hit with 0 LLM calls and persist remapped IDs.
+    pinned_sessions = discover_sessions(
+        cfg,
+        extra_session_overrides={
+            "sess-unnumbered": SessionOverride(session_id="sess-unnumbered", session_num=73)
+        },
+    ).sessions
+
+    def _fail_if_called(_req: CompletionRequest, _n: int) -> CompletionResponse:
+        raise AssertionError("LLM should not be called when session_num is pinned")
+
+    batch2 = asyncio.run(
+        extract_campaign(
+            config=cfg,
+            sessions=pinned_sessions,
+            client=_ScriptedClient(_fail_if_called),
+            sidecars_dir=sidecars_dir,
+        )
+    )
+    assert batch2.reused_sessions == ("sess-unnumbered",)
+    assert batch2.total_calls == 0
+    remapped = batch2.sidecars["sess-unnumbered"]
+    assert remapped.session_num == 73
+    assert remapped.entities[0].evidence_segment_ids == ("S73-T0001",)
+    assert remapped.scenes[0].start_segment_id == "S73-T0001"
+    assert remapped.events[0].evidence_segment_ids == ("S73-T0001",)
+
+    persisted = load_sidecar(sidecars_dir / "sess-unnumbered.json")
+    assert persisted.session_num == 73
+    assert persisted.events[0].evidence_segment_ids == ("S73-T0001",)

@@ -1,6 +1,6 @@
 # Stage 2 — Incremental Event, Ruling & Entity Extractor (Mac)
 
-Date: 2026-11-18 – 2026-11-19  
+Date: 2026-11-18 – 2026-11-20  
 Branch: `stage/stage2`
 
 ## Goal
@@ -46,16 +46,33 @@ Stage 2 SQLite retrieval/CLI commands.
 - `src/session_bot/ingest/__main__.py` — added `ingest`, `review`, `events`, and `state` CLI
   subcommands; updated `build`, `inspect`, and `search` to include extracted scenes/events/rulings.
 - `tests/test_openrouter_provider.py`, `tests/test_extractor.py`,
-  `tests/test_stage2_archive_and_snapshot.py` — 16 new network-free tests.
-- `scripts/redgreen.py` — added mutations `m36`–`m50` covering all 16 Stage 2 tests.
+  `tests/test_stage2_archive_and_snapshot.py` — 20 new network-free tests.
+- `scripts/redgreen.py` — added mutations `m36`–`m54` covering all 20 Stage 2 tests.
+
+## Stage 2 Hardening Fixes (2026-11-20)
+
+- `src/session_bot/ingest/extractor.py` — tracked `event_seqs` in `_validate_and_build_chunk()`
+  and `validate_session_extraction()` to reject duplicate or `< 1` event `seq` values; added
+  `_remap_sidecar_prefix()` in `extract_session()` so pinning `session_num` after extraction
+  preserves the sidecar cache hit and persists remapped `-T<NNNN>` segment IDs / `session_num`.
+- `src/session_bot/ingest/builder.py` — keyed `active_house_rules` by linked `rule_topic` entity
+  ID (falling back to `event_id`) and `outstanding_items` by linked `item` entity ID (falling
+  back to `event_id`) so later `confirmed`/`superseded`/`rejected`/`completed`/`failed` events
+  replace or evict stale entries in `campaign_snapshot`; indexed `(kind, slugify_id(canonical_name))`
+  in `name_kind_lookup` for punctuation variants and disambiguated `base_eid` whenever it already
+  exists in `entities_map`.
+- `src/session_bot/knowledge/schema.py`, `src/session_bot/knowledge/retrieval.py`,
+  `src/session_bot/ingest/builder.py`, `src/session_bot/ingest/extractor.py` — moved
+  `format_timestamp_us()` into `knowledge/schema.py` (re-exported in `builder.py`) so
+  `session_bot.knowledge` has zero imports from `session_bot.ingest`.
 
 ## Verification (Automated / Network-Free)
 
-- `uv run --offline pytest`: 52 passed (36 Stage 1 + 16 Stage 2, network-free).
+- `uv run --offline pytest`: 56 passed (36 Stage 1 + 20 Stage 2, network-free).
 - `uv run --offline ruff check`: passed (0 issues).
 - `uv run --offline mypy`: passed (`mypy --strict`, 0 issues across 19 source/test files).
-- `uv run --offline python scripts/redgreen.py tests/test_openrouter_provider.py tests/test_extractor.py tests/test_stage2_archive_and_snapshot.py`:
-  16/16 new Stage 2 tests verified red under targeted mutations (`m36`–`m50`) and green on
+- `uv run --offline python scripts/redgreen.py` on the 4 new hardening tests (`m51`–`m54`) and
+  earlier Stage 2 suite (`m36`–`m50`): verified red under targeted mutations and green on
   unmodified code.
 
 ## Verification (Provider-Tested Real-Session Check, 2026-11-19)

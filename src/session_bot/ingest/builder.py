@@ -38,6 +38,7 @@ from session_bot.knowledge.schema import (
     SCHEMA_VERSION,
     session_prefix,
 )
+from session_bot.knowledge.schema import format_timestamp_us as format_timestamp_us
 
 WINDOW_US = 75_000_000
 STRIDE_US = 60_000_000
@@ -72,14 +73,6 @@ class BuildStats:
     scene_count: int = 0
     event_count: int = 0
     table_ruling_count: int = 0
-
-
-def format_timestamp_us(us: int) -> str:
-    """Format non-negative microseconds into HH:MM:SS."""
-    total_seconds = max(0, us) // 1_000_000
-    hours, rem = divmod(total_seconds, 3600)
-    minutes, seconds = divmod(rem, 60)
-    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
 def split_markdown_sections(markdown: str) -> list[tuple[str, str]]:
@@ -654,6 +647,7 @@ def _populate(
         bucket = aliases_set.setdefault(eid, set())
         pc_lookup[pm.character_name.casefold()] = eid
         name_kind_lookup[("pc", pm.character_name.casefold())] = eid
+        name_kind_lookup[("pc", slugify_id(pm.character_name))] = eid
         if pm.display_name:
             bucket.add((pm.display_name, "player_name"))
             display_name_eids.setdefault(pm.display_name.casefold(), set()).add(eid)
@@ -687,6 +681,7 @@ def _populate(
                 last_num,
             )
             name_kind_lookup[(ov_ent.kind, ov_ent.canonical_name.casefold())] = ov_ent.entity_id
+            name_kind_lookup[(ov_ent.kind, slugify_id(ov_ent.canonical_name))] = ov_ent.entity_id
             replaces_lookup[ov_ent.canonical_name.casefold()] = ov_ent.entity_id
             replaces_lookup[ov_ent.entity_id.casefold()] = ov_ent.entity_id
             for rep in ov_ent.replaces:
@@ -720,10 +715,16 @@ def _populate(
             if target_eid is None:
                 target_eid = name_kind_lookup.get((ent.kind, ent.canonical_name.casefold()))
             if target_eid is None:
+                target_eid = name_kind_lookup.get((ent.kind, slugify_id(ent.canonical_name)))
+            if target_eid is None:
                 base_eid = f"{ent.kind}-{slugify_id(ent.canonical_name)}"
                 target_eid = base_eid
-                if target_eid in entities_map and entities_map[target_eid][0] != ent.kind:
+                if target_eid in entities_map:
                     target_eid = f"{base_eid}-{cseq}"
+                    suffix_n = 1
+                    while target_eid in entities_map:
+                        suffix_n += 1
+                        target_eid = f"{base_eid}-{cseq}-{suffix_n}"
 
             existing = entities_map.get(target_eid)
             ov_ent_match = override_by_id.get(target_eid)
@@ -753,6 +754,7 @@ def _populate(
                 entities_map[target_eid] = (e_kind, e_name, new_desc, m_first, m_last)
 
             name_kind_lookup.setdefault((ent.kind, ent.canonical_name.casefold()), target_eid)
+            name_kind_lookup.setdefault((ent.kind, slugify_id(ent.canonical_name)), target_eid)
             bucket = aliases_set.setdefault(target_eid, set())
             if ent.canonical_name.casefold() != entities_map[target_eid][1].casefold():
                 bucket.add((ent.canonical_name, "asr_variant" if ent.uncertain else "spelling"))
@@ -798,8 +800,8 @@ def _populate(
     snap_objective = ""
     active_threads: dict[str, dict[str, Any]] = {}
     faction_standings: dict[str, dict[str, Any]] = {}
-    active_house_rules: list[dict[str, Any]] = []
-    outstanding_items: list[dict[str, Any]] = []
+    active_house_rules: dict[str, dict[str, Any]] = {}
+    outstanding_items: dict[str, dict[str, Any]] = {}
 
     for sess in sessions:
         prefix = session_prefixes[sess.session_id]
@@ -1024,9 +1026,15 @@ def _populate(
                         "summary": summary,
                     }
 
-            if category == "table_ruling" and status == "confirmed":
-                active_house_rules.append(
-                    {
+            rule_eids = [
+                eid
+                for eid in linked_eids
+                if eid in entities_map and entities_map[eid][0] == "rule_topic"
+            ]
+            if category == "table_ruling":
+                rule_key = rule_eids[0] if rule_eids else event_id
+                if status == "confirmed":
+                    active_house_rules[rule_key] = {
                         "event_id": event_id,
                         "session_num": sess.session_num,
                         "summary": summary,
@@ -1034,23 +1042,32 @@ def _populate(
                         "overlaps_gap": overlaps_gap,
                         "evidence_segment_ids": list(ev_seg_ids),
                     }
-                )
+                elif status in ("superseded", "rejected"):
+                    for rk in rule_eids:
+                        active_house_rules.pop(rk, None)
+                    active_house_rules.pop(event_id, None)
 
             item_eids = [
                 eid
                 for eid in linked_eids
                 if eid in entities_map and entities_map[eid][0] == "item"
             ]
-            if status == "unresolved" and (category == "reward_loot" or item_eids):
-                outstanding_items.append(
-                    {
-                        "event_id": event_id,
-                        "session_num": sess.session_num,
-                        "summary": summary,
-                        "entities": linked_names,
-                        "overlaps_gap": overlaps_gap,
-                    }
-                )
+            item_key = item_eids[0] if item_eids else event_id
+            if status in ("confirmed", "superseded", "rejected") or ev.quest_effect in (
+                "completed",
+                "failed",
+            ):
+                for ik in item_eids:
+                    outstanding_items.pop(ik, None)
+                outstanding_items.pop(event_id, None)
+            elif status == "unresolved" and (category == "reward_loot" or item_eids):
+                outstanding_items[item_key] = {
+                    "event_id": event_id,
+                    "session_num": sess.session_num,
+                    "summary": summary,
+                    "entities": linked_names,
+                    "overlaps_gap": overlaps_gap,
+                }
 
     con.execute(
         """
@@ -1070,8 +1087,8 @@ def _populate(
             snap_objective,
             json.dumps(list(active_threads.values())),
             json.dumps(list(faction_standings.values())),
-            json.dumps(active_house_rules),
-            json.dumps(outstanding_items),
+            json.dumps(list(active_house_rules.values())),
+            json.dumps(list(outstanding_items.values())),
         ),
     )
 

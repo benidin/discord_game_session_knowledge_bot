@@ -21,6 +21,7 @@ from session_bot.ingest.extractor import (
 from session_bot.ingest.overrides import (
     CampaignConfig,
     CampaignConfigError,
+    OverridesConfig,
     PlayerMapping,
     SessionOverride,
     load_campaign_config,
@@ -793,3 +794,363 @@ def test_stage2_retrieval_operations_and_cli_benchmark(
         == 0
     )
     assert "Review Summary" in capsys.readouterr().out
+
+
+def test_snapshot_evicts_superseded_rulings_and_resolved_items(tmp_path: Path) -> None:
+    captures = tmp_path / "captures"
+    _make_session(
+        captures,
+        "session-01",
+        session_id="sess-1",
+        started_at="2026-09-01T19:00:00Z",
+        lines=[
+            (1_000_000, 3_000_000, "p1", "Hero points reroll enemy crits."),
+            (4_000_000, 6_000_000, "p1", "Flanking gives +2."),
+            (7_000_000, 9_000_000, "p2", "Found a Ruby Key and a Broken Wand."),
+        ],
+    )
+    _make_session(
+        captures,
+        "session-02",
+        session_id="sess-2",
+        started_at="2026-09-08T19:00:00Z",
+        lines=[
+            (1_000_000, 3_000_000, "p1", "Hero points now grant +2 instead."),
+            (4_000_000, 6_000_000, "p1", "Drop the +2 flanking house rule."),
+            (7_000_000, 9_000_000, "p2", "Ruby Key opened the vault; Broken Wand identified."),
+        ],
+    )
+    cfg = CampaignConfig(
+        schema_version=1,
+        campaign_id="abomination-vaults",
+        campaign_name="Abomination Vaults",
+        audience="player",
+        capture_root=captures,
+        allowed_summary_styles=("player-summary",),
+        players=(PlayerMapping(character_name="Valeros", display_name="Player One"),),
+    )
+
+    s1 = SessionExtraction(
+        schema_version=SCHEMA_VERSION,
+        extractor_version=EXTRACTOR_VERSION,
+        campaign_id="abomination-vaults",
+        session_id="sess-1",
+        session_num=1,
+        source_hash="h1",
+        model_id="google/gemini-3.8-flash",
+        extracted_at_utc="2026-11-20T00:00:00Z",
+        token_usage=TokenUsage(),
+        stopping_point="",
+        party_location="",
+        immediate_objective="",
+        entities=(
+            ExtractedEntity(
+                local_id="rt-hp",
+                kind="rule_topic",
+                canonical_name="Hero Points",
+                short_description="Hero point rules",
+                aliases=(),
+                evidence_segment_ids=("S1-T0001",),
+            ),
+            ExtractedEntity(
+                local_id="rt-flank",
+                kind="rule_topic",
+                canonical_name="Flanking",
+                short_description="Flanking rules",
+                aliases=(),
+                evidence_segment_ids=("S1-T0002",),
+            ),
+            ExtractedEntity(
+                local_id="it-key",
+                kind="item",
+                canonical_name="Ruby Key",
+                short_description="Ornate key",
+                aliases=(),
+                evidence_segment_ids=("S1-T0003",),
+            ),
+            ExtractedEntity(
+                local_id="it-wand",
+                kind="item",
+                canonical_name="Broken Wand",
+                short_description="Damaged wand",
+                aliases=(),
+                evidence_segment_ids=("S1-T0003",),
+            ),
+        ),
+        scenes=(),
+        events=(
+            ExtractedEvent(
+                seq=1,
+                scene_seq=None,
+                category="table_ruling",
+                status="confirmed",
+                quest_effect="none",
+                summary="Hero points reroll enemy crits.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("rt-hp",),
+                evidence_segment_ids=("S1-T0001",),
+                start_us=1_000_000,
+                end_us=3_000_000,
+            ),
+            ExtractedEvent(
+                seq=2,
+                scene_seq=None,
+                category="table_ruling",
+                status="confirmed",
+                quest_effect="none",
+                summary="Flanking gives +2.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("rt-flank",),
+                evidence_segment_ids=("S1-T0002",),
+                start_us=4_000_000,
+                end_us=6_000_000,
+            ),
+            ExtractedEvent(
+                seq=3,
+                scene_seq=None,
+                category="reward_loot",
+                status="unresolved",
+                quest_effect="none",
+                summary="Found Ruby Key, purpose unknown.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("it-key",),
+                evidence_segment_ids=("S1-T0003",),
+                start_us=7_000_000,
+                end_us=9_000_000,
+            ),
+            ExtractedEvent(
+                seq=4,
+                scene_seq=None,
+                category="reward_loot",
+                status="unresolved",
+                quest_effect="none",
+                summary="Broken Wand needs identification.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("it-wand",),
+                evidence_segment_ids=("S1-T0003",),
+                start_us=7_000_000,
+                end_us=9_000_000,
+            ),
+        ),
+        review_flags=(),
+    )
+
+    s2 = SessionExtraction(
+        schema_version=SCHEMA_VERSION,
+        extractor_version=EXTRACTOR_VERSION,
+        campaign_id="abomination-vaults",
+        session_id="sess-2",
+        session_num=2,
+        source_hash="h2",
+        model_id="google/gemini-3.8-flash",
+        extracted_at_utc="2026-11-20T00:00:00Z",
+        token_usage=TokenUsage(),
+        stopping_point="",
+        party_location="",
+        immediate_objective="",
+        entities=(
+            ExtractedEntity(
+                local_id="rt-hp",
+                kind="rule_topic",
+                canonical_name="Hero Points",
+                short_description="Hero point rules",
+                aliases=(),
+                evidence_segment_ids=("S2-T0001",),
+            ),
+            ExtractedEntity(
+                local_id="rt-flank",
+                kind="rule_topic",
+                canonical_name="Flanking",
+                short_description="Flanking rules",
+                aliases=(),
+                evidence_segment_ids=("S2-T0002",),
+            ),
+            ExtractedEntity(
+                local_id="it-key",
+                kind="item",
+                canonical_name="Ruby Key",
+                short_description="Ornate key",
+                aliases=(),
+                evidence_segment_ids=("S2-T0003",),
+            ),
+            ExtractedEntity(
+                local_id="it-wand",
+                kind="item",
+                canonical_name="Broken Wand",
+                short_description="Damaged wand",
+                aliases=(),
+                evidence_segment_ids=("S2-T0003",),
+            ),
+        ),
+        scenes=(),
+        events=(
+            ExtractedEvent(
+                seq=1,
+                scene_seq=None,
+                category="table_ruling",
+                status="confirmed",
+                quest_effect="none",
+                summary="Hero points grant +2 instead.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("rt-hp",),
+                evidence_segment_ids=("S2-T0001",),
+                start_us=1_000_000,
+                end_us=3_000_000,
+            ),
+            ExtractedEvent(
+                seq=2,
+                scene_seq=None,
+                category="table_ruling",
+                status="rejected",
+                quest_effect="none",
+                summary="Dropped +2 flanking house rule.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("rt-flank",),
+                evidence_segment_ids=("S2-T0002",),
+                start_us=4_000_000,
+                end_us=6_000_000,
+            ),
+            ExtractedEvent(
+                seq=3,
+                scene_seq=None,
+                category="reward_loot",
+                status="confirmed",
+                quest_effect="none",
+                summary="Ruby Key opened the vault.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("it-key",),
+                evidence_segment_ids=("S2-T0003",),
+                start_us=7_000_000,
+                end_us=9_000_000,
+            ),
+            ExtractedEvent(
+                seq=4,
+                scene_seq=None,
+                category="quest_update",
+                status="confirmed",
+                quest_effect="completed",
+                summary="Identified Broken Wand.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("it-wand",),
+                evidence_segment_ids=("S2-T0003",),
+                start_us=7_000_000,
+                end_us=9_000_000,
+            ),
+        ),
+        review_flags=(),
+    )
+
+    out_db = tmp_path / "snapshot.sqlite"
+    overrides = OverridesConfig(
+        sessions={
+            "sess-1": SessionOverride(session_id="sess-1", session_num=1),
+            "sess-2": SessionOverride(session_id="sess-2", session_num=2),
+        },
+    )
+    build_corpus(cfg, out_db, overrides=overrides, sidecars={"sess-1": s1, "sess-2": s2})
+    con, _ = open_corpus(out_db)
+    try:
+        state = get_campaign_state(con)
+        assert len(state.active_house_rules) == 1
+        assert state.active_house_rules[0]["summary"] == "Hero points grant +2 instead."
+        assert state.active_house_rules[0]["session_num"] == 2
+        assert state.outstanding_items == ()
+    finally:
+        con.close()
+
+
+def test_builder_avoids_entity_slug_collision_and_merges_punctuation_variants(
+    tmp_path: Path,
+) -> None:
+    captures = tmp_path / "captures"
+    _make_session(
+        captures,
+        "session-01",
+        session_id="sess-1",
+        started_at="2026-09-01T19:00:00Z",
+        lines=[(1_000_000, 3_000_000, "p1", "Boss Skrawng appeared.")],
+    )
+    cfg = CampaignConfig(
+        schema_version=1,
+        campaign_id="abomination-vaults",
+        campaign_name="Abomination Vaults",
+        audience="player",
+        capture_root=captures,
+        allowed_summary_styles=("player-summary",),
+        players=(PlayerMapping(character_name="Valeros", display_name="Player One"),),
+    )
+    s1 = SessionExtraction(
+        schema_version=SCHEMA_VERSION,
+        extractor_version=EXTRACTOR_VERSION,
+        campaign_id="abomination-vaults",
+        session_id="sess-1",
+        session_num=1,
+        source_hash="h1",
+        model_id="google/gemini-3.8-flash",
+        extracted_at_utc="2026-11-20T00:00:00Z",
+        token_usage=TokenUsage(),
+        stopping_point="",
+        party_location="",
+        immediate_objective="",
+        entities=(
+            ExtractedEntity(
+                local_id="npc-1",
+                kind="npc",
+                canonical_name="Boss Skrawng",
+                short_description="Kobold leader",
+                aliases=(),
+                evidence_segment_ids=("S1-T0001",),
+            ),
+            ExtractedEntity(
+                local_id="npc-2",
+                kind="npc",
+                canonical_name="Boss Skrawng!",
+                short_description="Same kobold with punctuation",
+                aliases=(),
+                evidence_segment_ids=("S1-T0001",),
+            ),
+        ),
+        scenes=(),
+        events=(
+            ExtractedEvent(
+                seq=1,
+                scene_seq=None,
+                category="npc_interaction",
+                status="confirmed",
+                quest_effect="none",
+                summary="Met Boss Skrawng.",
+                confidence="high",
+                overlaps_gap=False,
+                entity_refs=("npc-1", "npc-2"),
+                evidence_segment_ids=("S1-T0001",),
+                start_us=1_000_000,
+                end_us=3_000_000,
+            ),
+        ),
+        review_flags=(),
+    )
+
+    out_db = tmp_path / "collision.sqlite"
+    build_corpus(cfg, out_db, sidecars={"sess-1": s1})
+    con, _ = open_corpus(out_db)
+    try:
+        rows = con.execute(
+            "SELECT entity_id, canonical_name FROM entities WHERE kind = 'npc' ORDER BY entity_id"
+        ).fetchall()
+        assert [(r["entity_id"], r["canonical_name"]) for r in rows] == [
+            ("npc-boss-skrawng", "Boss Skrawng"),
+        ]
+        aliases = con.execute(
+            "SELECT alias FROM entity_aliases WHERE entity_id = 'npc-boss-skrawng'"
+        ).fetchall()
+        assert [r["alias"] for r in aliases] == ["Boss Skrawng!"]
+    finally:
+        con.close()

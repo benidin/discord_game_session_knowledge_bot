@@ -30,6 +30,7 @@ from session_bot.knowledge.schema import (
     VALID_EVENT_CATEGORIES,
     VALID_EVENT_STATUSES,
     VALID_QUEST_EFFECTS,
+    format_timestamp_us,
     session_prefix,
 )
 from session_bot.providers.openrouter import (
@@ -364,13 +365,6 @@ EXTRACTION_JSON_SCHEMA: dict[str, Any] = {
 }
 
 
-def _format_ts(us: int) -> str:
-    total_seconds = max(0, us) // 1_000_000
-    hours, rem = divmod(total_seconds, 3600)
-    minutes, seconds = divmod(rem, 60)
-    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-
-
 def load_campaign_names(capture_root: Path) -> CampaignNamesGuide | None:
     """Load capture_root/campaign-names.json strictly read-only for offline spelling aid."""
     names_path = capture_root / CAMPAIGN_NAMES_FILENAME
@@ -586,7 +580,7 @@ def _chunk_segments(
         while end_idx < total:
             seg = segments[end_idx]
             rendered = (
-                f"[{seg.segment_id} {_format_ts(seg.start_us)}] "
+                f"[{seg.segment_id} {format_timestamp_us(seg.start_us)}] "
                 f"{seg.speaker_label}: {seg.text}"
             )
             added = len(rendered) + (1 if current else 0)
@@ -760,6 +754,7 @@ def _validate_and_build_chunk(
         )
 
     events: list[ExtractedEvent] = []
+    event_seqs: set[int] = set()
     referenced_entities: set[str] = set()
     for idx, item in enumerate(raw_events):
         if not isinstance(item, dict):
@@ -767,6 +762,9 @@ def _validate_and_build_chunk(
         seq = item.get("seq")
         if type(seq) is not int or seq < 1:
             raise ExtractionValidationError(f"events[{idx}].seq must be >= 1")
+        if seq in event_seqs:
+            raise ExtractionValidationError(f"duplicate event seq {seq}")
+        event_seqs.add(seq)
         raw_scene_seq = item.get("scene_seq")
         if raw_scene_seq is None or raw_scene_seq == 0:
             scene_seq: int | None = None
@@ -951,8 +949,12 @@ def validate_session_extraction(
             )
         scene_seqs.add(sc.seq)
 
+    event_seqs: set[int] = set()
     referenced: set[str] = set()
     for ev in ext.events:
+        if ev.seq < 1 or ev.seq in event_seqs:
+            raise ExtractionValidationError(f"invalid or duplicate event seq {ev.seq}")
+        event_seqs.add(ev.seq)
         if ev.category not in VALID_EVENT_CATEGORIES:
             raise ExtractionValidationError(f"invalid event category {ev.category!r}")
         if ev.status not in VALID_EVENT_STATUSES:
@@ -1444,7 +1446,7 @@ def _build_extraction_messages(
     summary_context = "\n\n".join(summary_blocks) if summary_blocks else "(none)"
 
     transcript_text = "\n".join(
-        f"[{seg.segment_id} {_format_ts(seg.start_us)}] {seg.speaker_label}: {seg.text}"
+        f"[{seg.segment_id} {format_timestamp_us(seg.start_us)}] {seg.speaker_label}: {seg.text}"
         for seg in chunk
     )
 
@@ -1538,6 +1540,116 @@ async def _complete_with_retries(
             attempt += 1
 
 
+def _remap_sid_by_suffix(
+    sid: str,
+    *,
+    valid_segment_ids: frozenset[str],
+    seg_by_suffix: dict[str, str],
+) -> str:
+    if sid in valid_segment_ids:
+        return sid
+    if "-" in sid:
+        suffix = sid.rsplit("-", 1)[-1]
+        if suffix.startswith("T") and suffix[1:].isdigit() and suffix in seg_by_suffix:
+            return seg_by_suffix[suffix]
+    return sid
+
+
+def _remap_sidecar_prefix(
+    ext: SessionExtraction,
+    *,
+    session_num: int | None,
+    valid_segment_ids: frozenset[str],
+    seg_by_suffix: dict[str, str],
+) -> tuple[SessionExtraction, bool]:
+    """Remap -T<NNNN> segment IDs and session_num when session_num is pinned after extraction."""
+
+    def _remap_tuple(sids: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(
+            _remap_sid_by_suffix(
+                sid,
+                valid_segment_ids=valid_segment_ids,
+                seg_by_suffix=seg_by_suffix,
+            )
+            for sid in sids
+        )
+
+    remapped = SessionExtraction(
+        schema_version=ext.schema_version,
+        extractor_version=ext.extractor_version,
+        campaign_id=ext.campaign_id,
+        session_id=ext.session_id,
+        session_num=session_num,
+        source_hash=ext.source_hash,
+        model_id=ext.model_id,
+        extracted_at_utc=ext.extracted_at_utc,
+        token_usage=ext.token_usage,
+        stopping_point=ext.stopping_point,
+        party_location=ext.party_location,
+        immediate_objective=ext.immediate_objective,
+        entities=tuple(
+            ExtractedEntity(
+                local_id=ent.local_id,
+                kind=ent.kind,
+                canonical_name=ent.canonical_name,
+                short_description=ent.short_description,
+                aliases=ent.aliases,
+                evidence_segment_ids=_remap_tuple(ent.evidence_segment_ids),
+                uncertain=ent.uncertain,
+            )
+            for ent in ext.entities
+        ),
+        scenes=tuple(
+            ExtractedScene(
+                seq=sc.seq,
+                title=sc.title,
+                location=sc.location,
+                synopsis=sc.synopsis,
+                start_segment_id=_remap_sid_by_suffix(
+                    sc.start_segment_id,
+                    valid_segment_ids=valid_segment_ids,
+                    seg_by_suffix=seg_by_suffix,
+                ),
+                end_segment_id=_remap_sid_by_suffix(
+                    sc.end_segment_id,
+                    valid_segment_ids=valid_segment_ids,
+                    seg_by_suffix=seg_by_suffix,
+                ),
+                start_us=sc.start_us,
+                end_us=sc.end_us,
+            )
+            for sc in ext.scenes
+        ),
+        events=tuple(
+            ExtractedEvent(
+                seq=ev.seq,
+                scene_seq=ev.scene_seq,
+                category=ev.category,
+                status=ev.status,
+                quest_effect=ev.quest_effect,
+                summary=ev.summary,
+                confidence=ev.confidence,
+                overlaps_gap=ev.overlaps_gap,
+                entity_refs=ev.entity_refs,
+                evidence_segment_ids=_remap_tuple(ev.evidence_segment_ids),
+                start_us=ev.start_us,
+                end_us=ev.end_us,
+                uncertain_reason=ev.uncertain_reason,
+            )
+            for ev in ext.events
+        ),
+        review_flags=tuple(
+            ReviewFlag(
+                kind=flag.kind,
+                detail=flag.detail,
+                segment_ids=_remap_tuple(flag.segment_ids),
+            )
+            for flag in ext.review_flags
+        ),
+    )
+    return remapped, remapped != ext
+
+
 async def extract_session(
     *,
     config: CampaignConfig,
@@ -1572,13 +1684,24 @@ async def extract_session(
                 model_id=resolved_model,
                 campaign_id=config.campaign_id,
             ):
-                validate_session_extraction(
+                seg_by_suffix = {
+                    s.segment_id.rsplit("-", 1)[-1]: s.segment_id for s in segments
+                }
+                remapped, changed = _remap_sidecar_prefix(
                     cached,
+                    session_num=session.session_num,
+                    valid_segment_ids=valid_ids,
+                    seg_by_suffix=seg_by_suffix,
+                )
+                validate_session_extraction(
+                    remapped,
                     valid_segment_ids=valid_ids,
                     warnings=session.warnings,
                     segment_map=seg_map,
                 )
-                return cached, True
+                if changed:
+                    save_sidecar(sidecar_path, remapped)
+                return remapped, True
         except ExtractionValidationError:
             # Invalid/stale cache falls through to re-extraction.
             pass
@@ -1840,7 +1963,7 @@ def build_review_report(
                 "recorder-partial",
                 "recorder-unavailable",
             ):
-                ts = f"@{_format_ts(w.start_us)} " if w.start_us is not None else ""
+                ts = f"@{format_timestamp_us(w.start_us)} " if w.start_us is not None else ""
                 gaps.append(
                     ReviewItem(
                         session_label=slabel,

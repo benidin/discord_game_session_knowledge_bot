@@ -94,6 +94,15 @@ def session_prefix(
     short = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:8]
     return f"SID-{short}"
 
+
+def format_timestamp_us(us: int) -> str:
+    """Format non-negative microseconds into HH:MM:SS."""
+    total_seconds = max(0, us) // 1_000_000
+    hours, rem = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(rem, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
 SCHEMA_DDL = """
 CREATE TABLE corpus_meta (
     key TEXT PRIMARY KEY,

@@ -9,8 +9,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from session_bot.ingest.builder import format_timestamp_us
 from session_bot.knowledge.corpus import time_budget
+from session_bot.knowledge.schema import format_timestamp_us
 
 DEFAULT_QUERY_BUDGET_SECONDS = 2.0
 _WORD_RE = re.compile(r"[^\W_]+(?:'[^\W_]+)*")

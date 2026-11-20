@@ -1,6 +1,6 @@
 # State — Read First
 
-Updated: 2026-11-19, America/New_York.
+Updated: 2026-11-20, America/New_York.
 
 ## Current Stage
 
@@ -36,14 +36,17 @@ See [docs/stages/stage2.md](docs/stages/stage2.md) for the full inventory:
 - Added `get_campaign_state`, `search_events`, `get_entity_timeline`, `get_session_overview`, and
   `get_evidence_segments` in `src/session_bot/knowledge/retrieval.py`, plus CLI `ingest`, `review`,
   `events`, and `state` in `src/session_bot/ingest/__main__.py`.
-- Added 16 network-free unit/integration tests and matching `scripts/redgreen.py` mutations.
+- Added 20 network-free unit/integration tests and matching `scripts/redgreen.py` mutations
+  (including Stage 2 hardening fixes for duplicate `event.seq` rejection, `session_num`-pinned
+  sidecar cache-hit remapping, `campaign_snapshot` eviction of superseded rulings/resolved items,
+  entity slug collision guarding, and decoupling `format_timestamp_us` into `knowledge/schema.py`).
 
 ## Checks Run
 
-- `uv run --offline pytest` — 52 passed (network-free).
+- `uv run --offline pytest` — 56 passed (network-free).
 - `uv run --offline ruff check` — 0 errors.
 - `uv run --offline mypy` — 0 errors (`strict = true`, 19 files).
-- `uv run --offline python scripts/redgreen.py` — Stage 2 tests (`m36`–`m50`) plus updated `m11` &
+- `uv run --offline python scripts/redgreen.py` — Stage 2 tests (`m36`–`m54`) plus updated `m11` &
   `m44` verified red then green.
 - **Provider-tested real-session check (Ben-approved, 2026-11-19):** ran `session-kb ingest`
   using `google/gemini-3.8-flash` (`reasoning: low`, ZDR enforced) on 1 real session (Session 73,
