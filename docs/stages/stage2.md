@@ -1,6 +1,6 @@
-# Stage 2 — Incremental Event, Ruling & Entity Extractor (Mac, Offline Implementation)
+# Stage 2 — Incremental Event, Ruling & Entity Extractor (Mac)
 
-Date: 2026-11-18  
+Date: 2026-11-18 – 2026-11-19  
 Branch: `stage/stage2`
 
 ## Goal
@@ -58,14 +58,27 @@ Stage 2 SQLite retrieval/CLI commands.
   16/16 new Stage 2 tests verified red under targeted mutations (`m36`–`m50`) and green on
   unmodified code.
 
+## Verification (Provider-Tested Real-Session Check, 2026-11-19)
+
+- Ben-approved `session-kb ingest` run against 1 real session (Session 73, 1,463 segments,
+  3 chunks) using `google/gemini-3.8-flash` (`reasoning_effort = "low"`, ZDR enforced):
+  59,327 input + 11,037 output tokens, `$0.0859` total, 0 repair calls.
+- Cross-checked all 24 initially extracted events against verbatim `transcript_segments` and
+  allowlisted summary sections; verified exact segment-ID citations and numeric accuracy, and
+  identified two real-world improvements implemented and unit-tested immediately after:
+  1. Multi-character player support (`resolve_character_names()` in `overrides.py` + unique
+     display-name guarding in `builder.py`) for players running multiple active PCs in one session.
+  2. Suppressing false mid-session `stopping_point` events on non-final chunks and passing
+     prior-chunk entities within the same session (`extractor.py`) to reduce entity splitting.
+- Applied non-destructive `[[players]]` + `overrides.toml` and rebuilt at `$0` (`23` events,
+  `22` entities, `8` scenes, `2` confirmed `table_ruling` entries); verified `session-kb state`,
+  `session-kb events`, and `session-kb search` queries (all local configs, sidecars, and test
+  corpora remain gitignored).
+
 ## Live Checks Not Run
 
-- Paid OpenRouter ZDR extraction on 1–3 real sessions and the Session 73 benchmark check
-  (requires explicit Ben authorization for paid API calls).
 - Live Discord dry-run / runtime Q&A / Raspberry Pi 3B deployment (Stages 3–5).
 
 ## Next Concrete Action
 
-Obtain Ben's authorization to run the small paid OpenRouter ZDR extraction check on 1–3 real
-sessions and evaluate against the Session 73 benchmark questions, or proceed to Stage 3 if
-deferring the live extraction check.
+Proceed to **Stage 3** (Bot Foundation & Discord Plumbing).

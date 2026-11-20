@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Status: **Stage 2 offline implementation complete (awaiting Ben-approved real-session extraction check); Stage 3 next.** Accepted decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md). See [STATE.md](STATE.md) for current progress and evidence.
+Status: **Stage 2 complete; Stage 3 next.** Accepted decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md). See [STATE.md](STATE.md) for current progress and evidence.
 
 ## Intended Result
 

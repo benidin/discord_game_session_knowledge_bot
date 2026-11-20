@@ -22,7 +22,7 @@ from session_bot.ingest.overrides import (
     CampaignConfig,
     EntityOverride,
     OverridesConfig,
-    resolve_character_name,
+    resolve_character_names,
     slugify_id,
 )
 from session_bot.ingest.transcription_reader import (
@@ -481,16 +481,18 @@ def _populate(
 
         char_by_pid: dict[str, str] = {}
         for part in sess.participants:
-            char_name = resolve_character_name(
+            char_names = resolve_character_names(
                 config.players,
                 discord_user_id=part.discord_user_id,
                 display_name=part.display_name,
                 session_num=sess.session_num,
             )
+            char_name = " / ".join(char_names) if char_names else None
             if char_name is not None:
                 char_by_pid[part.participant_id] = char_name
                 if sess.session_num is not None:
-                    pc_session_nums.setdefault(char_name, []).append(sess.session_num)
+                    for individual_char in char_names:
+                        pc_session_nums.setdefault(individual_char, []).append(sess.session_num)
             con.execute(
                 """
                 INSERT INTO participants (
@@ -641,6 +643,7 @@ def _populate(
     replaces_lookup: dict[str, str] = {}
     override_by_id: dict[str, EntityOverride] = {}
 
+    display_name_eids: dict[str, set[str]] = {}
     for pm in config.players:
         eid = f"pc-{slugify_id(pm.character_name)}"
         seen_nums = pc_session_nums.get(pm.character_name, [])
@@ -653,10 +656,13 @@ def _populate(
         name_kind_lookup[("pc", pm.character_name.casefold())] = eid
         if pm.display_name:
             bucket.add((pm.display_name, "player_name"))
-            pc_lookup.setdefault(pm.display_name.casefold(), eid)
+            display_name_eids.setdefault(pm.display_name.casefold(), set()).add(eid)
         for alias in pm.aliases:
             bucket.add((alias, "spelling"))
             pc_lookup.setdefault(alias.casefold(), eid)
+    for dname_cf, eids in display_name_eids.items():
+        if len(eids) == 1:
+            pc_lookup.setdefault(dname_cf, next(iter(eids)))
 
     if overrides is not None:
         for ov_ent in overrides.entities:

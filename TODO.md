@@ -2,10 +2,6 @@
 
 Completed stages and evidence belong in [STATE.md](STATE.md) and [docs/stages/](docs/stages/).
 
-## Stage 2 — Paid Real-Session Verification (Requires Ben Approval)
-
-- [ ] Run a small Ben-approved OpenRouter ZDR extraction check on 1–3 real sessions and verify the Session 73 benchmark questions can be answered from archive operations.
-
 ## Stage 3 — Bot Foundation & Discord Plumbing
 
 - [ ] Port and adapt core modules from `discord_rpg_rules_bot`: `config.py`, `credentials.py`, `discord_transport.py` (with static no-history test), `gate.py`, `admission.py`, `state.py`, `retention.py`, `bounded.py`, `providers/openrouter.py`, `usage.py`, `pipeline.py`, `admin.py`, `testmode.py`, and `config/examples/profile.example.toml`.

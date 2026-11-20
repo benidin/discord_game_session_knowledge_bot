@@ -499,23 +499,39 @@ def test_extractor_incremental_cache_chunking_and_gap_overlap(tmp_path: Path) ->
 
         chunk_sids = re.findall(r"\[(S73-T\d{4})\s", user_text)
         last_sid = chunk_sids[-1]
+        is_final = "final chunk of the session" in req.messages[0].content
+        ev_list = [
+            {
+                "seq": 1,
+                "scene_seq": 0,
+                "category": "table_ruling",
+                "status": "confirmed",
+                "quest_effect": "none",
+                "summary": "Hero points can reroll enemy critical hits.",
+                "confidence": "high",
+                "entity_refs": [],
+                "evidence_segment_ids": [last_sid],
+                "uncertain_reason": "",
+            }
+        ]
+        if not is_final:
+            # Verify non-final chunk boundary stopping_point is dropped during merge.
+            ev_list.append(
+                {
+                    "seq": 2,
+                    "scene_seq": 0,
+                    "category": "stopping_point",
+                    "status": "confirmed",
+                    "quest_effect": "none",
+                    "summary": "False mid-session chunk boundary stopping point.",
+                    "confidence": "high",
+                    "entity_refs": [],
+                    "evidence_segment_ids": [last_sid],
+                    "uncertain_reason": "",
+                }
+            )
         return CompletionResponse(
-            text=_valid_payload(
-                events=[
-                    {
-                        "seq": 1,
-                        "scene_seq": 0,
-                        "category": "table_ruling",
-                        "status": "confirmed",
-                        "quest_effect": "none",
-                        "summary": "Hero points can reroll enemy critical hits.",
-                        "confidence": "high",
-                        "entity_refs": [],
-                        "evidence_segment_ids": [last_sid],
-                        "uncertain_reason": "",
-                    }
-                ]
-            ),
+            text=_valid_payload(events=ev_list),
             input_tokens=50,
             output_tokens=25,
             cost_usd=0.0002,
@@ -537,11 +553,16 @@ def test_extractor_incremental_cache_chunking_and_gap_overlap(tmp_path: Path) ->
     assert len(client1.requests) >= 3  # >=2 chunks for sess-73 + 1 for sess-74
 
     s73_ext = batch1.sidecars["sess-73"]
+    assert all(e.category != "stopping_point" for e in s73_ext.events)
     gap_events = [e for e in s73_ext.events if e.overlaps_gap]
     clean_events = [e for e in s73_ext.events if not e.overlaps_gap]
     assert len(gap_events) == 1
     assert gap_events[0].evidence_segment_ids == ("S73-T0002",)
     assert len(clean_events) >= 1
+    # Prior-chunk entity (Boss Skrawng) is passed into subsequent chunks of the same session.
+    s73_chunk2_req = [r for r in client1.requests if "Chunk 2 of" in r.messages[1].content][0]
+    assert "Boss Skrawng" in s73_chunk2_req.messages[1].content
+    assert "NOT the final chunk" in client1.requests[0].messages[0].content
 
     # Second run with same source_hash & model_id makes ZERO API calls.
     client2 = _ScriptedClient(_chunk_handler)

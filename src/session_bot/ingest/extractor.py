@@ -1345,10 +1345,14 @@ def _merge_chunk_results(
 
     raw_events_combined: list[ExtractedEvent] = []
     seen_event_keys: set[tuple[str, tuple[str, ...], str]] = set()
+    last_chunk_idx = len(chunk_results) - 1
     for cidx, (_, _, _, _, _, events, _) in enumerate(chunk_results):
         emap = local_remap[cidx]
         smap = scene_remap[cidx]
         for ev in events:
+            # Never carry a chunk-boundary false stopping_point from an earlier chunk.
+            if cidx < last_chunk_idx and ev.category == "stopping_point":
+                continue
             remapped_refs = _dedupe_strs([emap[r] for r in ev.entity_refs])
             dedupe_key = (ev.category, ev.evidence_segment_ids, ev.summary.casefold())
             if dedupe_key in seen_event_keys:
@@ -1420,6 +1424,7 @@ def _build_extraction_messages(
     chunk_index: int,
     total_chunks: int,
     spelling_aid: str,
+    prior_entities: Sequence[ExtractedEntity] = (),
 ) -> tuple[ChatMessage, ChatMessage]:
     session_label = (
         f"Session {session.session_num}"
@@ -1443,6 +1448,15 @@ def _build_extraction_messages(
         for seg in chunk
     )
 
+    is_final_chunk = chunk_index + 1 >= total_chunks
+    chunk_boundary_rule = (
+        "8. This is the final chunk of the session: record the end-of-session `stopping_point` "
+        "and `immediate_objective`."
+        if is_final_chunk
+        else "8. This is NOT the final chunk of the session: leave `stopping_point` empty (\"\") "
+        "and do NOT emit `category = \"stopping_point\"` events at the chunk boundary."
+    )
+
     system_prompt = (
         "You extract structured player-facing TTRPG session knowledge from a recorded "
         "session transcript.\n"
@@ -1463,7 +1477,8 @@ def _build_extraction_messages(
         "5. For `quest_update` or `promise_deal`, set `quest_effect` to `opened`, `updated`, "
         "`completed`, or `failed` (otherwise `none`).\n"
         "6. Set `scene_seq = 0` only if an event does not belong to a scene.\n"
-        "7. Flag uncertain names, numbers, rulings, conflicts, or gaps in `review_flags`."
+        "7. Flag uncertain names, numbers, rulings, conflicts, or gaps in `review_flags`.\n"
+        f"{chunk_boundary_rule}"
     )
 
     user_parts = [
@@ -1472,6 +1487,21 @@ def _build_extraction_messages(
         f"Chunk {chunk_index + 1} of {total_chunks}",
         f"Player characters:\n{pc_block}",
     ]
+    if prior_entities:
+        prior_lines = [
+            f"- {e.kind}: {e.canonical_name}"
+            + (
+                f" (aliases: {', '.join(a.alias for a in e.aliases)})"
+                if e.aliases
+                else ""
+            )
+            for e in prior_entities
+        ]
+        user_parts.append(
+            "Entities already identified in earlier chunks of this session "
+            "(reuse the exact canonical_name when the same entity reappears):\n"
+            + "\n".join(prior_lines)
+        )
     if spelling_aid:
         user_parts.append(spelling_aid)
     user_parts.append(
@@ -1566,6 +1596,8 @@ async def extract_session(
     )
 
     chunk_results = []
+    prior_entities: list[ExtractedEntity] = []
+    seen_prior_keys: set[tuple[str, str]] = set()
     total_in = 0
     total_out = 0
     total_cost = 0.0
@@ -1580,6 +1612,7 @@ async def extract_session(
             chunk_index=cidx,
             total_chunks=len(chunks),
             spelling_aid=spelling_aid,
+            prior_entities=prior_entities,
         )
         messages: list[ChatMessage] = [sys_msg, user_msg]
         repair_attempts = 0
@@ -1617,6 +1650,11 @@ async def extract_session(
                         err_msg = str(exc)
                     else:
                         chunk_results.append(validated)
+                        for ent in validated[3]:
+                            pkey = (ent.kind, ent.canonical_name.casefold())
+                            if pkey not in seen_prior_keys:
+                                seen_prior_keys.add(pkey)
+                                prior_entities.append(ent)
                         break
 
             if repair_attempts >= MAX_REPAIR_ATTEMPTS:

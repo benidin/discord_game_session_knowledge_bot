@@ -504,14 +504,14 @@ def load_overrides(path: Path) -> OverridesConfig:
     )
 
 
-def resolve_character_name(
+def resolve_character_names(
     players: tuple[PlayerMapping, ...],
     *,
     discord_user_id: str,
     display_name: str,
     session_num: int | None,
-) -> str | None:
-    """Resolve the active PC character name for a participant in a given session."""
+) -> tuple[str, ...]:
+    """Resolve all active PC character names for a participant in a given session."""
     id_matches = [p for p in players if p.discord_user_id and p.discord_user_id == discord_user_id]
     candidates = id_matches or [
         p
@@ -519,7 +519,7 @@ def resolve_character_name(
         if p.display_name and p.display_name.casefold() == display_name.casefold()
     ]
     if not candidates:
-        return None
+        return ()
     if session_num is not None:
         in_range = [
             p
@@ -527,12 +527,27 @@ def resolve_character_name(
             if (p.from_session is None or session_num >= p.from_session)
             and (p.to_session is None or session_num <= p.to_session)
         ]
-        if in_range:
-            return in_range[0].character_name
-        return None
+        return tuple(dict.fromkeys(p.character_name for p in in_range))
     unbounded = [p for p in candidates if p.from_session is None and p.to_session is None]
     if unbounded:
-        return unbounded[0].character_name
+        return tuple(dict.fromkeys(p.character_name for p in unbounded))
     if len(candidates) == 1:
-        return candidates[0].character_name
-    return None
+        return (candidates[0].character_name,)
+    return ()
+
+
+def resolve_character_name(
+    players: tuple[PlayerMapping, ...],
+    *,
+    discord_user_id: str,
+    display_name: str,
+    session_num: int | None,
+) -> str | None:
+    """Resolve the display speaker character label for a participant in a given session."""
+    names = resolve_character_names(
+        players,
+        discord_user_id=discord_user_id,
+        display_name=display_name,
+        session_num=session_num,
+    )
+    return " / ".join(names) if names else None

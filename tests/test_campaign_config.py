@@ -12,6 +12,7 @@ from session_bot.ingest.overrides import (
     load_campaign_config,
     load_overrides,
     resolve_character_name,
+    resolve_character_names,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -246,4 +247,18 @@ def test_overrides_toml_validation_and_character_range_resolution(tmp_path: Path
     assert (
         resolve_character_name(players, discord_user_id="", display_name="sam", session_num=25)
         == "Bramwell Oak"
+    )
+
+    dual_pc = (
+        PlayerMapping(character_name="Rodrick", discord_user_id="999", display_name="Benidin"),
+        PlayerMapping(character_name="Aerethas", discord_user_id="999", display_name="Benidin"),
+    )
+    assert resolve_character_names(
+        dual_pc, discord_user_id="999", display_name="Benidin", session_num=73
+    ) == ("Rodrick", "Aerethas")
+    assert (
+        resolve_character_name(
+            dual_pc, discord_user_id="999", display_name="Benidin", session_num=73
+        )
+        == "Rodrick / Aerethas"
     )
