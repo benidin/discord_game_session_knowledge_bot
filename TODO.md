@@ -8,10 +8,7 @@ Completed stages and evidence belong in [STATE.md](STATE.md) and [docs/stages/](
 
 ## Stage 4 — Session Q&A Engine & Model Eval
 
-- [ ] Implement session-tuned `scope.py` (admits past session events + house rules/table rulings; rejects generic rulebook questions, general chat, and future spoilers).
-- [ ] Implement deterministic first-pass entity/session spotting, exhaustive-query handler, 1-round bounded planner over campaign SQLite tools, budgeted evidence packet, cited JSON answer + validator/repair, and Discord output formatting with optional recap jump links.
-- [ ] Run offline abuse/retry/restart/spoiler-exclusion test suite.
-- [ ] Run a small Ben-approved paid eval (~15–20 real campaign questions) comparing `google/gemini-3.8-flash` against newer Google ZDR models and record chosen models in `docs/DECISIONS.md`.
+- [ ] Run a small Ben-approved paid eval (~15–20 real campaign questions) comparing `google/gemini-3.8-flash` against newer Google ZDR models and record chosen models in `docs/DECISIONS.md` ([offline Stage 4 evidence](docs/stages/stage4.md)).
 
 ## Stage 5 — One-Way Mac → Pi Push, Coexistence & Pilot
 

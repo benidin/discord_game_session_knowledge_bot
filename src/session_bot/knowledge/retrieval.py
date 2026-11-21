@@ -108,6 +108,7 @@ class SessionSummaryRow:
     summary_section_count: int
     recap_channel_id: str | None
     recap_message_id: str | None
+    stopping_point: str | None = None
 
 
 @dataclass(frozen=True)
@@ -196,11 +197,31 @@ def _trigram_query(raw: str) -> str | None:
     return " OR ".join(f'"{tok}"' for tok in long_tokens)
 
 
-def list_sessions(con: sqlite3.Connection) -> list[SessionSummaryRow]:
-    """List all sessions in chronological order with segment and summary counts."""
+def list_sessions(
+    con: sqlite3.Connection,
+    *,
+    limit: int | None = None,
+    after_session: int | None = None,
+    before_session: int | None = None,
+) -> list[SessionSummaryRow]:
+    """List sessions in chronological order with optional range and recent-limit filters."""
+    filters: list[str] = []
+    params: list[object] = []
+    if after_session is not None:
+        filters.append("AND s.session_num >= ?")
+        params.append(after_session)
+    if before_session is not None:
+        filters.append("AND s.session_num <= ?")
+        params.append(before_session)
+    filter_sql = "\n              ".join(filters)
+    order = "DESC" if limit is not None else "ASC"
+    limit_sql = "LIMIT ?" if limit is not None else ""
+    if limit is not None:
+        params.append(max(1, limit))
+
     with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
         rows = con.execute(
-            """
+            f"""
             SELECT
                 s.session_id,
                 s.session_num,
@@ -211,6 +232,7 @@ def list_sessions(con: sqlite3.Connection) -> list[SessionSummaryRow]:
                 s.has_transcript,
                 s.has_obs,
                 s.capture_gap_count,
+                s.stopping_point,
                 s.recap_channel_id,
                 s.recap_message_id,
                 (SELECT COUNT(*) FROM transcript_segments ts WHERE ts.session_id = s.session_id)
@@ -218,9 +240,15 @@ def list_sessions(con: sqlite3.Connection) -> list[SessionSummaryRow]:
                 (SELECT COUNT(*) FROM summary_sections ss WHERE ss.session_id = s.session_id)
                     AS summary_section_count
             FROM sessions s
-            ORDER BY s.chronological_seq ASC
-            """
+            WHERE 1 = 1
+              {filter_sql}
+            ORDER BY s.chronological_seq {order}
+            {limit_sql}
+            """,
+            tuple(params),
         ).fetchall()
+    if limit is not None:
+        rows.reverse()
     return [
         SessionSummaryRow(
             session_id=str(r["session_id"]),
@@ -236,6 +264,7 @@ def list_sessions(con: sqlite3.Connection) -> list[SessionSummaryRow]:
             summary_section_count=int(r["summary_section_count"]),
             recap_channel_id=r["recap_channel_id"],
             recap_message_id=r["recap_message_id"],
+            stopping_point=r["stopping_point"],
         )
         for r in rows
     ]
@@ -358,16 +387,36 @@ def _fts_match_with_fallback(
     return []
 
 
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def search_summaries(
     con: sqlite3.Connection,
     query: str,
     *,
     session_num: int | None = None,
+    session_from: int | None = None,
+    session_to: int | None = None,
     limit: int = 8,
 ) -> list[SummaryHit]:
     """Search allowlisted summary sections via porter FTS5."""
     limit = max(1, limit)
-    session_filter = "AND s.session_num = ?" if session_num is not None else ""
+    if session_num is not None:
+        session_from = session_num if session_from is None else max(session_from, session_num)
+        session_to = session_num if session_to is None else min(session_to, session_num)
+
+    filters: list[str] = []
+    tail_items: list[object] = []
+    if session_from is not None:
+        filters.append("AND s.session_num >= ?")
+        tail_items.append(session_from)
+    if session_to is not None:
+        filters.append("AND s.session_num <= ?")
+        tail_items.append(session_to)
+    tail_items.append(limit)
+    filter_sql = "\n          ".join(filters)
+
     sql = f"""
         SELECT
             ss.section_id,
@@ -384,13 +433,12 @@ def search_summaries(
         JOIN summary_sections ss ON ss.section_id = summaries_fts.section_id
         JOIN sessions s ON s.session_id = ss.session_id
         WHERE summaries_fts MATCH ?
-          {session_filter}
+          {filter_sql}
         ORDER BY rank ASC, s.chronological_seq DESC, ss.seq ASC
         LIMIT ?
     """
-    tail: tuple[object, ...] = (session_num, limit) if session_num is not None else (limit,)
     with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
-        rows = _fts_match_with_fallback(con, sql, query, tail)
+        rows = _fts_match_with_fallback(con, sql, query, tuple(tail_items))
     return [
         SummaryHit(
             section_id=str(r["section_id"]),
@@ -414,6 +462,7 @@ def search_transcript(
     *,
     session_num: int | None = None,
     source_kind: str | None = None,
+    speaker: str | None = None,
     limit: int = 10,
 ) -> list[PassageHit]:
     """Search windowed transcript passages via porter FTS5."""
@@ -426,6 +475,17 @@ def search_transcript(
     if source_kind is not None:
         filters.append("AND tp.source_kind = ?")
         tail_items.append(source_kind)
+    if speaker is not None and speaker.strip():
+        filters.append(
+            "AND EXISTS ("
+            "SELECT 1 FROM transcript_segments ts "
+            "WHERE ts.session_id = tp.session_id "
+            "AND ts.source_kind = tp.source_kind "
+            "AND ts.seq BETWEEN tp.first_seq AND tp.last_seq "
+            "AND LOWER(ts.speaker_label) LIKE '%' || LOWER(?) || '%' ESCAPE '\\'"
+            ")"
+        )
+        tail_items.append(_escape_like(speaker.strip()))
     tail_items.append(limit)
     filter_sql = "\n          ".join(filters)
 
@@ -895,6 +955,7 @@ def get_session_overview(
             summary_section_count=int(srow["summary_section_count"]),
             recap_channel_id=srow["recap_channel_id"],
             recap_message_id=srow["recap_message_id"],
+            stopping_point=srow["stopping_point"],
         )
 
         part_rows = con.execute(
@@ -1041,3 +1102,704 @@ def get_evidence_segments(
         )
         for r in rows
     ]
+
+
+@dataclass(frozen=True)
+class EvidenceRecords:
+    """Hydrated corpus records reloaded by arbitrary evidence IDs."""
+
+    events: tuple[EventHit, ...] = ()
+    segments: tuple[TranscriptSegment, ...] = ()
+    passages: tuple[PassageHit, ...] = ()
+    summaries: tuple[SummaryHit, ...] = ()
+
+
+def get_evidence_by_ids(
+    con: sqlite3.Connection,
+    evidence_ids: Sequence[str],
+) -> EvidenceRecords:
+    """Reload arbitrary evidence records (events, segments, passages, summaries) by ID."""
+    cleaned = list(dict.fromkeys(eid.strip() for eid in evidence_ids if eid and eid.strip()))
+    if not cleaned:
+        return EvidenceRecords()
+    placeholders = ",".join("?" for _ in cleaned)
+
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        ev_rows = con.execute(
+            f"""
+            SELECT
+                e.event_id, e.session_id, s.session_num, s.started_at_utc,
+                e.scene_id, sc.title AS scene_title, e.start_us, e.end_us,
+                e.category, e.status, e.summary, e.overlaps_gap,
+                e.confidence, e.review_state, 0.0 AS rank
+            FROM events e
+            JOIN sessions s ON s.session_id = e.session_id
+            LEFT JOIN scenes sc ON sc.scene_id = e.scene_id
+            WHERE e.event_id IN ({placeholders})
+            ORDER BY s.chronological_seq ASC, COALESCE(e.start_us, 0) ASC, e.event_id ASC
+            """,
+            cleaned,
+        ).fetchall()
+        events = tuple(_hydrate_event_hits(con, ev_rows))
+
+        seg_rows = con.execute(
+            f"""
+            SELECT ts.segment_id, ts.session_id, s.session_num, ts.source_kind,
+                   ts.seq, ts.start_us, ts.end_us, ts.participant_id,
+                   ts.speaker_label, ts.text
+            FROM transcript_segments ts
+            JOIN sessions s ON s.session_id = ts.session_id
+            WHERE ts.segment_id IN ({placeholders})
+            ORDER BY s.chronological_seq ASC, ts.seq ASC
+            """,
+            cleaned,
+        ).fetchall()
+        segments = tuple(
+            TranscriptSegment(
+                segment_id=str(r["segment_id"]),
+                session_id=str(r["session_id"]),
+                session_num=r["session_num"],
+                source_kind=str(r["source_kind"]),
+                seq=int(r["seq"]),
+                start_us=int(r["start_us"]),
+                end_us=int(r["end_us"]),
+                start_ts=format_timestamp_us(int(r["start_us"])),
+                end_ts=format_timestamp_us(int(r["end_us"])),
+                participant_id=str(r["participant_id"]),
+                speaker_label=str(r["speaker_label"]),
+                text=str(r["text"]),
+            )
+            for r in seg_rows
+        )
+
+        pas_rows = con.execute(
+            f"""
+            SELECT tp.passage_id, tp.session_id, s.session_num, s.started_at_utc,
+                   tp.source_kind, tp.start_us, tp.end_us, tp.text
+            FROM transcript_passages tp
+            JOIN sessions s ON s.session_id = tp.session_id
+            WHERE tp.passage_id IN ({placeholders})
+            ORDER BY s.chronological_seq ASC, tp.start_us ASC
+            """,
+            cleaned,
+        ).fetchall()
+        passages = tuple(
+            PassageHit(
+                passage_id=str(r["passage_id"]),
+                session_id=str(r["session_id"]),
+                session_num=r["session_num"],
+                started_at_utc=str(r["started_at_utc"]),
+                source_kind=str(r["source_kind"]),
+                start_us=int(r["start_us"]),
+                end_us=int(r["end_us"]),
+                start_ts=format_timestamp_us(int(r["start_us"])),
+                end_ts=format_timestamp_us(int(r["end_us"])),
+                text=str(r["text"]),
+                rank=0.0,
+            )
+            for r in pas_rows
+        )
+
+        sum_rows = con.execute(
+            f"""
+            SELECT ss.section_id, ss.session_id, s.session_num, s.started_at_utc,
+                   ss.style_id, ss.style_name, ss.heading, ss.body, ss.is_edited
+            FROM summary_sections ss
+            JOIN sessions s ON s.session_id = ss.session_id
+            WHERE ss.section_id IN ({placeholders})
+            ORDER BY s.chronological_seq ASC, ss.seq ASC
+            """,
+            cleaned,
+        ).fetchall()
+        summaries = tuple(
+            SummaryHit(
+                section_id=str(r["section_id"]),
+                session_id=str(r["session_id"]),
+                session_num=r["session_num"],
+                started_at_utc=str(r["started_at_utc"]),
+                style_id=str(r["style_id"]),
+                style_name=str(r["style_name"]),
+                heading=str(r["heading"]),
+                body=str(r["body"]),
+                is_edited=bool(r["is_edited"]),
+                rank=0.0,
+            )
+            for r in sum_rows
+        )
+
+    return EvidenceRecords(
+        events=events,
+        segments=segments,
+        passages=passages,
+        summaries=summaries,
+    )
+
+
+_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "about",
+        "after",
+        "again",
+        "all",
+        "also",
+        "and",
+        "any",
+        "are",
+        "around",
+        "ask",
+        "asked",
+        "back",
+        "been",
+        "before",
+        "between",
+        "both",
+        "but",
+        "can",
+        "could",
+        "did",
+        "does",
+        "doing",
+        "done",
+        "down",
+        "during",
+        "each",
+        "ever",
+        "every",
+        "for",
+        "from",
+        "gave",
+        "get",
+        "give",
+        "going",
+        "got",
+        "had",
+        "happen",
+        "happened",
+        "has",
+        "have",
+        "having",
+        "her",
+        "here",
+        "him",
+        "his",
+        "how",
+        "into",
+        "its",
+        "just",
+        "last",
+        "leave",
+        "left",
+        "like",
+        "list",
+        "made",
+        "make",
+        "many",
+        "more",
+        "most",
+        "much",
+        "must",
+        "name",
+        "need",
+        "next",
+        "not",
+        "now",
+        "off",
+        "offer",
+        "offered",
+        "one",
+        "only",
+        "open",
+        "other",
+        "our",
+        "ours",
+        "out",
+        "over",
+        "party",
+        "previous",
+        "promise",
+        "promised",
+        "promises",
+        "quest",
+        "quests",
+        "recent",
+        "rule",
+        "rules",
+        "ruling",
+        "rulings",
+        "said",
+        "say",
+        "says",
+        "see",
+        "session",
+        "sessions",
+        "she",
+        "should",
+        "some",
+        "still",
+        "such",
+        "take",
+        "tell",
+        "than",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "time",
+        "times",
+        "told",
+        "too",
+        "under",
+        "until",
+        "very",
+        "want",
+        "wanted",
+        "was",
+        "way",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "whom",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
+        "yours",
+    }
+)
+
+_SESSION_RANGE_RE = re.compile(
+    r"\bsessions?\s*#?\s*(\d{1,3})\s*(?:-|–|—|to|through|thru)\s*#?\s*(\d{1,3})\b",
+    re.IGNORECASE,
+)
+_SESSION_BETWEEN_RE = re.compile(
+    r"\bbetween\s+sessions?\s*#?\s*(\d{1,3})\s+and\s+#?\s*(\d{1,3})\b",
+    re.IGNORECASE,
+)
+_SESSION_LIST_RE = re.compile(
+    r"\bsessions?\s*#?\s*(\d{1,3})\s*(?:,|and|&)\s*#?\s*(\d{1,3})\b",
+    re.IGNORECASE,
+)
+_SESSION_SINGLE_RE = re.compile(
+    r"\bsessions?(?:\s+number)?\s*#?\s*(\d{1,3})\b",
+    re.IGNORECASE,
+)
+_SESSION_SHORT_RE = re.compile(r"\bs(\d{1,3})\b", re.IGNORECASE)
+_LATEST_SESSION_RE = re.compile(
+    r"\b(?:last|latest|most\s+recent|previous)\s+session\b"
+    r"|\bwhere\s+(?:did\s+we\s+leave|we\s+left)\s+off\b",
+    re.IGNORECASE,
+)
+_CAMPAIGN_STATE_RE = re.compile(
+    r"\b(?:"
+    r"where\s+(?:did\s+we\s+leave|we\s+left)\s+off"
+    r"|where\s+(?:are|were)\s+we"
+    r"|current\s+(?:objective|goal|quest|location|status|standing)"
+    r"|(?:open|active)\s+(?:quests?|threads?|objectives?)"
+    r"|unresolved"
+    r"|house[- ]?rules?"
+    r"|home[- ]?rules?"
+    r"|table\s+rulings?"
+    r"|faction\s+standings?"
+    r"|outstanding"
+    r")\b",
+    re.IGNORECASE,
+)
+_EXHAUSTIVE_MODIFIER_RE = re.compile(
+    r"\b(?:all|every|every\s+time|list|each|complete\s+list)\b",
+    re.IGNORECASE,
+)
+_UNRESOLVED_INTENT_RE = re.compile(
+    r"\b(?:unresolved|open\s+quests?|open\s+threads?|active\s+threads?|loose\s+ends?|unfinished)\b",
+    re.IGNORECASE,
+)
+_RULING_INTENT_RE = re.compile(
+    r"\b(?:house[- ]?rules?|home[- ]?rules?|table\s+rulings?|table\s+rules?)\b",
+    re.IGNORECASE,
+)
+_DEAL_EXHAUSTIVE_RE = re.compile(r"\b(?:promises|deals|agreements|bargains|pacts)\b", re.IGNORECASE)
+_DEAL_NOUN_RE = re.compile(
+    r"\b(?:promises?|deals?|agreements?|bargains?|pacts?|owe[ds]?)\b",
+    re.IGNORECASE,
+)
+_LOOT_NOUN_RE = re.compile(r"\b(?:loot|rewards?|treasure)\b", re.IGNORECASE)
+_QUEST_NOUN_RE = re.compile(r"\b(?:quests?|threads?|objectives?|missions?)\b", re.IGNORECASE)
+_EXHAUSTIVE_SCAN_LIMIT = 200
+
+
+@dataclass(frozen=True)
+class ExhaustiveScan:
+    label: str
+    events: tuple[EventHit, ...]
+    session_count: int
+    earliest_session_num: int | None
+    latest_session_num: int | None
+    sessions_with_gaps: int
+    truncated: bool = False
+    coverage_note: str = ""
+
+
+@dataclass(frozen=True)
+class FirstPassResult:
+    entities: tuple[EntityHit, ...] = ()
+    session_nums: tuple[int, ...] = ()
+    session_from: int | None = None
+    session_to: int | None = None
+    wants_latest_session: bool = False
+    wants_campaign_state: bool = False
+    exhaustive_intent: str | None = None
+    exhaustive_scans: tuple[ExhaustiveScan, ...] = ()
+    latest_session_num: int | None = None
+
+
+def _phrase_pattern(phrase: str) -> re.Pattern[str]:
+    parts = [re.escape(part) for part in phrase.split()]
+    body = r"\s+".join(parts)
+    plural = "(?:s|es)?" if len(phrase) >= 4 and not phrase.lower().endswith("s") else ""
+    return re.compile(rf"(?<!\w){body}{plural}(?:'s|’s)?(?!\w)", re.IGNORECASE)
+
+
+def _fetch_entities_by_ids(con: sqlite3.Connection, entity_ids: Sequence[str]) -> list[EntityHit]:
+    if not entity_ids:
+        return []
+    placeholders = ",".join("?" for _ in entity_ids)
+    ent_rows = con.execute(
+        f"""
+        SELECT entity_id, kind, canonical_name, short_description,
+               first_session_num, last_session_num
+        FROM entities
+        WHERE entity_id IN ({placeholders})
+        """,
+        list(entity_ids),
+    ).fetchall()
+    by_id = {str(r["entity_id"]): r for r in ent_rows}
+
+    alias_rows = con.execute(
+        f"""
+        SELECT entity_id, alias
+        FROM entity_aliases
+        WHERE entity_id IN ({placeholders})
+        ORDER BY alias ASC
+        """,
+        list(entity_ids),
+    ).fetchall()
+    aliases_by_id: dict[str, list[str]] = {}
+    for ar in alias_rows:
+        aliases_by_id.setdefault(str(ar["entity_id"]), []).append(str(ar["alias"]))
+
+    hits: list[EntityHit] = []
+    for eid in entity_ids:
+        r = by_id.get(eid)
+        if r is None:
+            continue
+        hits.append(
+            EntityHit(
+                entity_id=eid,
+                kind=str(r["kind"]),
+                canonical_name=str(r["canonical_name"]),
+                short_description=str(r["short_description"]),
+                aliases=tuple(aliases_by_id.get(eid, [])),
+                first_session_num=r["first_session_num"],
+                last_session_num=r["last_session_num"],
+            )
+        )
+    return hits
+
+
+def _session_coverage(
+    con: sqlite3.Connection,
+    session_from: int | None,
+    session_to: int | None,
+) -> tuple[int, int | None, int | None, int]:
+    filters: list[str] = []
+    params: list[object] = []
+    if session_from is not None:
+        filters.append("AND session_num >= ?")
+        params.append(session_from)
+    if session_to is not None:
+        filters.append("AND session_num <= ?")
+        params.append(session_to)
+    filter_sql = " ".join(filters)
+    row = con.execute(
+        f"""
+        SELECT
+            COUNT(*) AS cnt,
+            MIN(session_num) AS min_num,
+            MAX(session_num) AS max_num,
+            COALESCE(
+                SUM(CASE WHEN capture_gap_count > 0 OR has_transcript = 0 THEN 1 ELSE 0 END), 0
+            ) AS gap_cnt
+        FROM sessions
+        WHERE 1 = 1 {filter_sql}
+        """,
+        tuple(params),
+    ).fetchone()
+    assert row is not None
+    return (
+        int(row["cnt"]),
+        row["min_num"],
+        row["max_num"],
+        int(row["gap_cnt"]),
+    )
+
+
+def _format_scan_note(
+    label: str,
+    events: Sequence[EventHit],
+    session_count: int,
+    min_num: int | None,
+    max_num: int | None,
+    gap_count: int,
+    truncated: bool,
+) -> str:
+    if min_num is not None and max_num is not None:
+        scope = (
+            f"Session {min_num}" if min_num == max_num else f"Sessions {min_num}-{max_num}"
+        )
+    else:
+        scope = "corpus"
+    gap_note = f", {gap_count} with capture gaps" if gap_count else ""
+    trunc_note = " (truncated)" if truncated else ""
+    ids = ", ".join(ev.event_id for ev in events) if events else "none"
+    return (
+        f"- {label} ({scope}; {session_count} session(s) scanned{gap_note}): "
+        f"{len(events)} matching event(s){trunc_note}: {ids}"
+    )
+
+
+def first_pass_scan(con: sqlite3.Connection, text: str) -> FirstPassResult:
+    """Spot campaign entities/aliases, session numbers, and exhaustive intent deterministically."""
+    cleaned = text.strip()
+    if not cleaned:
+        return FirstPassResult()
+
+    matched_entity_ids: list[str] = []
+    seen_entities: set[str] = set()
+
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        # 1. Spot canonical entity names & aliases as phrase spans in the question.
+        ent_names = con.execute(
+            "SELECT entity_id, canonical_name FROM entities"
+        ).fetchall()
+        alias_names = con.execute(
+            "SELECT entity_id, alias FROM entity_aliases"
+        ).fetchall()
+        phrases: list[tuple[str, str]] = []
+        for row in ent_names:
+            name = " ".join(str(row["canonical_name"]).split())
+            if name:
+                phrases.append((name, str(row["entity_id"])))
+        for row in alias_names:
+            alias = " ".join(str(row["alias"]).split())
+            if alias:
+                phrases.append((alias, str(row["entity_id"])))
+        phrases.sort(key=lambda item: len(item[0]), reverse=True)
+
+        for phrase, eid in phrases:
+            if eid in seen_entities:
+                continue
+            low = phrase.lower()
+            if len(low) < 2 or low in _STOPWORDS:
+                continue
+            if _phrase_pattern(phrase).search(cleaned):
+                seen_entities.add(eid)
+                matched_entity_ids.append(eid)
+
+        # 2. Trigram fallback on non-stopword multi-char query tokens (name/alias columns only).
+        tokens = [tok.replace('"', "") for tok in _WORD_RE.findall(cleaned)]
+        query_tokens: list[str] = []
+        for tok in tokens:
+            low = tok.lower()
+            if len(low) < 3 or low in _STOPWORDS or low.isdigit():
+                continue
+            query_tokens.append(tok)
+            if low.endswith("s") and len(low) >= 5:
+                query_tokens.append(tok[:-1])
+
+        for tok in dict.fromkeys(query_tokens):
+            if len(matched_entity_ids) >= 12:
+                break
+            fts_rows = con.execute(
+                """
+                SELECT entity_id
+                FROM entities_fts
+                WHERE entities_fts MATCH ?
+                ORDER BY bm25(entities_fts, 0.0, 3.0, 2.5, 1.0)
+                LIMIT 5
+                """,
+                (f'{{canonical_name aliases}} : "{tok}"',),
+            ).fetchall()
+            for row in fts_rows:
+                eid = str(row["entity_id"])
+                if eid not in seen_entities:
+                    seen_entities.add(eid)
+                    matched_entity_ids.append(eid)
+
+        entities = tuple(_fetch_entities_by_ids(con, matched_entity_ids[:12]))
+
+        # 3. Parse explicit session numbers, ranges, and latest-session cues.
+        session_num_set: set[int] = set()
+        session_from: int | None = None
+        session_to: int | None = None
+
+        for pat in (_SESSION_RANGE_RE, _SESSION_BETWEEN_RE):
+            for m in pat.finditer(cleaned):
+                a, b = int(m.group(1)), int(m.group(2))
+                lo, hi = (a, b) if a <= b else (b, a)
+                if hi - lo <= 50:
+                    session_num_set.update(range(lo, hi + 1))
+                    session_from = lo if session_from is None else min(session_from, lo)
+                    session_to = hi if session_to is None else max(session_to, hi)
+
+        for m in _SESSION_LIST_RE.finditer(cleaned):
+            session_num_set.add(int(m.group(1)))
+            session_num_set.add(int(m.group(2)))
+
+        for pat in (_SESSION_SINGLE_RE, _SESSION_SHORT_RE):
+            for m in pat.finditer(cleaned):
+                session_num_set.add(int(m.group(1)))
+
+        session_nums = tuple(sorted(session_num_set))
+        if session_nums and session_from is None and session_to is None:
+            session_from = session_nums[0]
+            session_to = session_nums[-1]
+
+        wants_latest = bool(_LATEST_SESSION_RE.search(cleaned))
+        wants_state = bool(_CAMPAIGN_STATE_RE.search(cleaned))
+
+        latest_row = con.execute(
+            """
+            SELECT session_num
+            FROM sessions
+            WHERE session_num IS NOT NULL
+            ORDER BY chronological_seq DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        latest_session_num: int | None = latest_row["session_num"] if latest_row else None
+
+        # 4. Detect exhaustive intent and run deterministic structured scans.
+        has_modifier = bool(_EXHAUSTIVE_MODIFIER_RE.search(cleaned))
+        has_unresolved = bool(_UNRESOLVED_INTENT_RE.search(cleaned))
+        has_ruling = bool(_RULING_INTENT_RE.search(cleaned))
+        has_deal = bool(_DEAL_EXHAUSTIVE_RE.search(cleaned)) or (
+            has_modifier and bool(_DEAL_NOUN_RE.search(cleaned))
+        )
+        has_loot = has_modifier and bool(_LOOT_NOUN_RE.search(cleaned))
+        has_quest = has_modifier and bool(_QUEST_NOUN_RE.search(cleaned))
+
+        exhaustive_intent: str | None = None
+        scans: list[ExhaustiveScan] = []
+        sess_cnt, min_num, max_num, gap_cnt = _session_coverage(con, session_from, session_to)
+
+        def _add_scan(intent_name: str, label: str, **kwargs: Any) -> None:
+            nonlocal exhaustive_intent
+            if exhaustive_intent is None:
+                exhaustive_intent = intent_name
+            rows = search_events(
+                con,
+                "",
+                session_from=session_from,
+                session_to=session_to,
+                limit=_EXHAUSTIVE_SCAN_LIMIT + 1,
+                **kwargs,
+            )
+            truncated = len(rows) > _EXHAUSTIVE_SCAN_LIMIT
+            trimmed = tuple(rows[:_EXHAUSTIVE_SCAN_LIMIT])
+            scans.append(
+                ExhaustiveScan(
+                    label=label,
+                    events=trimmed,
+                    session_count=sess_cnt,
+                    earliest_session_num=min_num,
+                    latest_session_num=max_num,
+                    sessions_with_gaps=gap_cnt,
+                    truncated=truncated,
+                    coverage_note=_format_scan_note(
+                        label, trimmed, sess_cnt, min_num, max_num, gap_cnt, truncated
+                    ),
+                )
+            )
+
+        if has_unresolved:
+            _add_scan("unresolved", "All unresolved events", status="unresolved")
+        if has_ruling and (
+            has_modifier or re.search(r"\b(?:our|the|what|list|show|summarize)\b", cleaned, re.I)
+        ):
+            _add_scan(
+                "table_rulings",
+                "All confirmed table rulings",
+                category="table_ruling",
+                status="confirmed",
+            )
+        if has_deal:
+            _add_scan("promises_deals", "All promises and deals", category="promise_deal")
+        if has_loot:
+            _add_scan("reward_loot", "All rewards and loot", category="reward_loot")
+        if has_quest and not has_unresolved:
+            _add_scan("quest_updates", "All quest updates", category="quest_update")
+        if has_modifier and entities and not (has_unresolved or has_ruling or has_deal or has_loot):
+            for ent in entities[:3]:
+                _add_scan(
+                    "entity_events",
+                    f"All events for {ent.canonical_name} ({ent.entity_id})",
+                    entity_id=ent.entity_id,
+                )
+
+    return FirstPassResult(
+        entities=entities,
+        session_nums=session_nums,
+        session_from=session_from,
+        session_to=session_to,
+        wants_latest_session=wants_latest,
+        wants_campaign_state=wants_state,
+        exhaustive_intent=exhaustive_intent,
+        exhaustive_scans=tuple(scans),
+        latest_session_num=latest_session_num,
+    )
+
+
+def get_session_warnings(
+    con: sqlite3.Connection,
+    session_ids: Sequence[str],
+) -> dict[str, tuple[WarningItem, ...]]:
+    """Fetch source_warnings rows grouped by session_id."""
+    cleaned = list(dict.fromkeys(sid.strip() for sid in session_ids if sid and sid.strip()))
+    if not cleaned:
+        return {}
+    placeholders = ",".join("?" for _ in cleaned)
+    with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
+        rows = con.execute(
+            f"""
+            SELECT session_id, warning_id, source_kind, warning_type, detail, start_us, end_us
+            FROM source_warnings
+            WHERE session_id IN ({placeholders})
+            ORDER BY session_id ASC, warning_id ASC
+            """,
+            cleaned,
+        ).fetchall()
+    grouped: dict[str, list[WarningItem]] = {}
+    for r in rows:
+        grouped.setdefault(str(r["session_id"]), []).append(
+            WarningItem(
+                warning_id=str(r["warning_id"]),
+                source_kind=str(r["source_kind"]),
+                warning_type=str(r["warning_type"]),
+                detail=str(r["detail"]),
+                start_us=r["start_us"],
+                end_us=r["end_us"],
+            )
+        )
+    return {sid: tuple(items) for sid, items in grouped.items()}

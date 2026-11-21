@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import asyncio
+import dataclasses
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from session_bot.__main__ import main
+from session_bot.__main__ import main, serve
+from session_bot.answering import SessionAnswerEngine
 from session_bot.credentials import CredentialError, read_credential
-from tests.fakes import EXAMPLE_PROFILE
+from session_bot.knowledge.corpus import CorpusInfo
+from tests.fakes import EXAMPLE_PROFILE, make_profile
 
 
 @pytest.mark.parametrize(
@@ -47,3 +52,47 @@ def test_credential_with_paste_markers_is_rejected_without_revealing_it(
     with pytest.raises(CredentialError, match="control characters") as failure:
         read_credential("token")
     assert "fake.token-value" not in str(failure.value)
+
+
+def test_serve_wires_session_answer_engine_when_corpus_is_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    captured: list[Any] = []
+
+    class FakeClient:
+        def __init__(self, profile: Any) -> None:
+            self.pipeline: Any = None
+            captured.append(self)
+
+        async def __aenter__(self) -> FakeClient:
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def start(self, token: str) -> None:
+            return None
+
+    monkeypatch.setattr("session_bot.__main__.SessionBotClient", FakeClient)
+    profile = make_profile(tmp_path / "state.db")
+    profile = dataclasses.replace(profile, paid_enabled=False)
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    info = CorpusInfo(
+        path=tmp_path / "c.sqlite",
+        sha256="a" * 64,
+        campaign_id=profile.campaign_id,
+        campaign_name="Example Campaign",
+        audience="player",
+        allowed_styles=("deep-session-notes",),
+        schema_version=1,
+        policy_version=1,
+        session_count=0,
+        earliest_session_num=None,
+        latest_session_num=None,
+        built_at_utc="2026-11-20T00:00:00Z",
+    )
+    asyncio.run(serve(profile, "fake-discord-token", "fake-openrouter-key", (con, info)))
+    assert len(captured) == 1
+    assert isinstance(captured[0].pipeline._s.answerer, SessionAnswerEngine)

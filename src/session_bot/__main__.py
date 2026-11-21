@@ -18,8 +18,8 @@ from pathlib import Path
 import aiohttp
 
 from session_bot.admission import Admission, StaticReplyLimiter
+from session_bot.answering import Models, SessionAnswerEngine
 from session_bot.bounded import (
-    BoundedCaller,
     CompletionRequest,
     CompletionResponse,
     estimate_input_tokens,
@@ -31,9 +31,6 @@ from session_bot.knowledge.corpus import CorpusError, CorpusInfo, open_corpus
 from session_bot.knowledge.schema import AUDIENCE_PLAYER
 from session_bot.pipeline import (
     Answerer,
-    AnswerRequest,
-    AnswerResult,
-    AuditInfo,
     Pipeline,
     Services,
     UsageLookup,
@@ -56,17 +53,6 @@ def no_token_counter(request: CompletionRequest) -> int:
     raise RuntimeError("no token counter is configured")
 
 
-async def _stage3_unwired_answerer(
-    request: AnswerRequest, caller: BoundedCaller
-) -> AnswerResult:
-    """Placeholder until Stage 4 implements the session Q&A engine."""
-    return AnswerResult(
-        "unverified",
-        "Session Q&A engine is not yet enabled (Stage 4 pending).",
-        audit=AuditInfo("stage3-qa-unwired"),
-    )
-
-
 def now() -> datetime:
     return datetime.now(UTC)
 
@@ -80,6 +66,7 @@ async def serve(
     """Start the Discord bot client and state/provider lifecycle for one profile."""
     state = await StateRunner.open(profile.state_path)
     session: aiohttp.ClientSession | None = None
+    engine: SessionAnswerEngine | None = None
     try:
         session = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=profile.limits.request_deadline_seconds)
@@ -99,9 +86,16 @@ async def serve(
         count_tokens = no_token_counter
         corpus_sha, policy_version = "", 0
         if openrouter_key is not None and corpus is not None:
-            _con, info = corpus
+            con, info = corpus
             provider = OpenRouterProvider(session, openrouter_key)
-            answerer = _stage3_unwired_answerer
+            engine = SessionAnswerEngine(
+                con,
+                info,
+                Models.from_profile(profile),
+                profile.limits,
+                guild_id=profile.guild_id,
+            )
+            answerer = engine
             usage = KeyUsageService(session, openrouter_key)
             count_tokens = estimate_input_tokens
             corpus_sha, policy_version = info.sha256, info.policy_version
@@ -131,6 +125,8 @@ async def serve(
         async with client:
             await client.start(token)
     finally:
+        if engine is not None:
+            engine.close()
         if session is not None:
             await session.close()
         if corpus is not None:

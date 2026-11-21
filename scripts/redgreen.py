@@ -42,6 +42,9 @@ PIP = "src/session_bot/pipeline.py"
 TM = "src/session_bot/testmode.py"
 ADMN = "src/session_bot/admin.py"
 MAIN = "src/session_bot/__main__.py"
+FMT = "src/session_bot/knowledge/formatting.py"
+SCP = "src/session_bot/scope.py"
+ANS = "src/session_bot/answering.py"
 
 TC = "tests/test_campaign_config.py::"
 TT = "tests/test_transcription_reader.py::"
@@ -60,6 +63,9 @@ TTR_T = "tests/test_transport.py::"
 TP_T = "tests/test_pipeline.py::"
 TAD_T = "tests/test_admin.py::"
 TRU_T = "tests/test_run.py::"
+TS4R = "tests/test_stage4_retrieval_and_formatting.py::"
+TSC = "tests/test_scope.py::"
+TAN = "tests/test_answering.py::"
 BAD_CFG = f"{TC}test_unsafe_or_malformed_campaign_configs_are_rejected"
 BAD_PROF = f"{TPC}test_unsafe_or_malformed_profiles_are_rejected"
 FAIL_OPEN = f"{TB}test_open_corpus_fails_closed_on_tamper_or_policy_violation"
@@ -1014,6 +1020,229 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
         "        finally:\n            task.cancel()\n            with contextlib.suppress(asyncio.CancelledError):\n                await task",
         "        finally:\n            task.cancel()",
         [f"{TTR_T}test_typing_context_awaits_task_cancellation_on_exit"],
+    ),
+    # Stage 4: retrieval extensions, formatting, scope, answering, and wiring
+    (
+        RET,
+        '    order = "DESC" if limit is not None else "ASC"',
+        '    order = "ASC"',
+        [f"{TS4R}test_list_sessions_filters_range_limit_and_populates_stopping_point"],
+    ),
+    (
+        RET,
+        '        "AND LOWER(ts.speaker_label) LIKE \'%\' || LOWER(?) || \'%\' ESCAPE \'\\\\\'"',
+        '        "AND (1 = 1 OR LOWER(ts.speaker_label) LIKE \'%\' || LOWER(?) || \'%\' ESCAPE \'\\\\\')"',
+        [f"{TS4R}test_search_summaries_range_and_search_transcript_speaker_filter"],
+    ),
+    (
+        RET,
+        "            WHERE ss.section_id IN ({placeholders})",
+        "            WHERE 1 = 0 AND ss.section_id IN ({placeholders})",
+        [f"{TS4R}test_get_evidence_by_ids_reloads_all_record_types"],
+    ),
+    (
+        RET,
+        "        if has_ruling and (\n",
+        "        if False and (\n",
+        [f"{TS4R}test_first_pass_scan_resolves_entities_aliases_sessions_and_exhaustive_scans"],
+    ),
+    (
+        FMT,
+        '    text = _MENTION_RE.sub("@\\u200b\\\\1", text)',
+        "    pass",
+        [f"{TS4R}test_formatting_neutralizes_mentions_and_formats_trusted_sources"],
+    ),
+    (
+        SCP,
+        "    if any(p.search(question) for p in _NOT_SESSION):",
+        "    if False:",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[creative-writing-even-with-entity-and-history]",
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[prompt-injection]",
+        ],
+    ),
+    (
+        SCP,
+        "    if any(p.search(question) for p in _SPOILER):",
+        "    if False:",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[future-adventure-spoiler]",
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[gm-notes-spoiler]",
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[unvisited-rooms]",
+            f"{TAN}test_spoiler_isolation_excludes_gm_notes_and_campaign_names_from_corpus_and_engine",
+        ],
+    ),
+    (
+        SCP,
+        "    if any(p.search(question) for p in _HOUSE_RULE_CUE):",
+        "    if False:",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[house-rule-allowed]",
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[table-ruling-allowed]",
+        ],
+    ),
+    (
+        SCP,
+        "    if any(p.search(question) for p in _SESSION_CUE):",
+        "    if False:",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[where-we-left-off]",
+        ],
+    ),
+    (
+        SCP,
+        "        or first_pass.wants_campaign_state\n",
+        "        or False\n",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[campaign-state-cue]",
+        ],
+    ),
+    (
+        SCP,
+        "    if (\n        first_pass.entities\n",
+        "    if (\n        False\n",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[spotted-entity]",
+        ],
+    ),
+    (
+        SCP,
+        "    if any(p.search(question) for p in _GENERIC_RULES):",
+        "    if False:",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[build-optimization]",
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[raw-rulebook-mechanic]",
+        ],
+    ),
+    (
+        SCP,
+        "    if has_history:\n        return Scope.ALLOW",
+        "    if False:\n        return Scope.ALLOW",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[followup-with-history]",
+        ],
+    ),
+    (
+        SCP,
+        "    return Scope.AMBIGUOUS",
+        "    return Scope.ALLOW",
+        [
+            f"{TSC}test_local_screen_routes_session_rulings_rules_spoilers_and_abuse[uncued-sends-to-classifier]",
+        ],
+    ),
+    (
+        SCP,
+        '    return {\n        "allow": Scope.ALLOW,\n        "clarify": Scope.CLARIFY,\n        "generic_rules": Scope.GENERIC_RULES,\n        "spoiler": Scope.SPOILER,\n    }.get(str(decision), Scope.DENY)',
+        '    return {\n        "allow": Scope.DENY,\n        "clarify": Scope.DENY,\n        "generic_rules": Scope.DENY,\n        "spoiler": Scope.DENY,\n    }.get(str(decision), Scope.ALLOW)',
+        [
+            f"{TSC}test_classifier_decision_parses_and_fails_closed[allow]",
+            f"{TSC}test_classifier_decision_parses_and_fails_closed[clarify]",
+            f"{TSC}test_classifier_decision_parses_and_fails_closed[generic-rules]",
+            f"{TSC}test_classifier_decision_parses_and_fails_closed[spoiler]",
+            f"{TSC}test_classifier_decision_parses_and_fails_closed[deny]",
+            f"{TSC}test_classifier_decision_parses_and_fails_closed[unknown]",
+        ],
+    ),
+    (
+        SCP,
+        "    except ValueError:\n        return Scope.DENY",
+        "    except ValueError:\n        return Scope.ALLOW",
+        [f"{TSC}test_classifier_decision_parses_and_fails_closed[malformed]"],
+    ),
+    (
+        ANS,
+        "        if decision is not Scope.ALLOW:",
+        "        if False:",
+        [
+            f"{TAN}test_local_screen_refuses_without_any_paid_call[creative-writing]",
+            f"{TAN}test_local_screen_refuses_without_any_paid_call[prompt-injection]",
+            f"{TAN}test_local_screen_refuses_without_any_paid_call[future-spoilers]",
+            f"{TAN}test_local_screen_refuses_without_any_paid_call[gm-notes]",
+            f"{TAN}test_local_screen_refuses_without_any_paid_call[generic-rules]",
+            f"{TAN}test_ambiguous_question_uses_classifier_and_fails_closed[malformed-fails-closed]",
+            f"{TAN}test_ambiguous_question_uses_classifier_and_fails_closed[deny]",
+            f"{TAN}test_ambiguous_question_uses_classifier_and_fails_closed[clarify]",
+            f"{TAN}test_ambiguous_question_uses_classifier_and_fails_closed[generic-rules]",
+            f"{TAN}test_ambiguous_question_uses_classifier_and_fails_closed[spoiler]",
+        ],
+    ),
+    (
+        ANS,
+        "        if full and ev.evidence_segment_ids:",
+        "        if False and ev.evidence_segment_ids:",
+        [f"{TAN}test_session_question_hydrates_segments_and_formats_trusted_sources"],
+    ),
+    (
+        ANS,
+        "        for scan in first.exhaustive_scans:",
+        "        for scan in ():",
+        [f"{TAN}test_exhaustive_house_rules_query_seeds_scan_and_gap_warnings"],
+    ),
+    (
+        ANS,
+        "        if first.wants_campaign_state:",
+        "        if False:",
+        [f"{TAN}test_where_did_we_leave_off_loads_campaign_state_and_stopping_point"],
+    ),
+    (
+        ANS,
+        "        for call in response.tool_calls[:PLANNER_TOOL_OPS]:",
+        "        for call in response.tool_calls:",
+        [f"{TAN}test_planner_tool_calls_are_capped_and_all_tools_dispatch_safely"],
+    ),
+    (
+        ANS,
+        "            if total + len(block) > budget_chars:",
+        "            if False:",
+        [f"{TAN}test_answer_request_fits_input_token_budget_with_repair_headroom"],
+    ),
+    (
+        ANS,
+        "        if carried:\n            packet.add_records(",
+        "        if False:\n            packet.add_records(",
+        [
+            f"{TAN}test_followup_reloads_carried_evidence_from_corpus_and_blocks_followup_abuse",
+            f"{TAN}test_pipeline_integration_with_engine_retry_branching_and_restart_dedup",
+        ],
+    ),
+    (
+        ANS,
+        "        if bad:\n            fix = (",
+        "        if False:\n            fix = (",
+        [
+            f"{TAN}test_invalid_citation_gets_one_repair[still-invalid]",
+            f"{TAN}test_invalid_citation_gets_one_repair[fixed]",
+        ],
+    ),
+    (
+        ANS,
+        "            except (WorkLimitExceeded, ProviderError, TimeoutError) as exc:",
+        "            except TimeoutError as exc:",
+        [f"{TAN}test_no_repair_beyond_call_limit"],
+    ),
+    (
+        ANS,
+        '    if not valid:\n        if status == "clarify":',
+        '    if False:\n        if status == "clarify":',
+        [f"{TAN}test_uncited_reply_never_posts_model_prose_and_clarification_escapes_mentions"],
+    ),
+    (
+        ANS,
+        '        if result.get("status") == "out_of_scope":',
+        "        if False:",
+        [f"{TAN}test_model_out_of_scope_refusal_posts_fixed_text_without_repair"],
+    ),
+    (
+        ANS,
+        "        planner_tokens = (\n            PLANNER_OUTPUT_TOKENS\n            if self._models.answer_reasoning is None\n            else self._limits.max_output_tokens_per_call\n        )",
+        "        planner_tokens = PLANNER_OUTPUT_TOKENS",
+        [f"{TAN}test_reasoning_effort_and_per_model_temperatures_are_forwarded"],
+    ),
+    (
+        MAIN,
+        "            answerer = engine",
+        "            answerer = stage3_answerer",
+        [f"{TRU_T}test_serve_wires_session_answer_engine_when_corpus_is_present"],
     ),
 ]
 
