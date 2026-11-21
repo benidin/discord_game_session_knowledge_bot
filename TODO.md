@@ -2,9 +2,12 @@
 
 Completed stages and evidence belong in [STATE.md](STATE.md) and [docs/stages/](docs/stages/).
 
-## Stage 4 — Session Q&A Engine & Model Eval
+## Stage 4 follow-ups from the model eval (optional, not blocking Stage 5)
 
-- [ ] Run a small Ben-approved paid eval (~15–20 real Narkhazar campaign questions on Sessions 73–79) comparing `google/gemini-3.8-flash` (baseline) against `anthropic/claude-haiku-5.5`, `meta/muse-ember`, `deepseek/deepseek-v4.1-flash` (Google provider only), and `google/gemini-4-hydrogen`, and record chosen models in `docs/DECISIONS.md` ([offline Stage 4 evidence](docs/stages/stage4.md)).
+- [ ] Add a local `GENERIC_RULES` pattern for "how does <spell/rule> work in OSRIC / AD&D" so Q14-style questions don't cost 2 paid calls ([eval results](docs/stages/stage4-eval-results.md#pipeline-findings-independent-of-model-choice)).
+- [ ] Deduplicate recorder/OBS duplicate events at corpus build (e.g. S78-E053/E055), which caused double-counted totals.
+- [ ] Improve retrieval coverage for exhaustive and late-session questions (all house rules, full-session recaps, NPC histories): every model missed the same later-session evidence.
+- [ ] Trim answer padding: only include capture-gap warnings when they affect the answer.
 
 ## Stage 5 — One-Way Mac → Pi Push, Coexistence & Pilot
 

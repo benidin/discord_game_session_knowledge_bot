@@ -30,6 +30,8 @@ from tests.fakes import (
     make_profile,
 )
 
+LIMITS = make_profile(Path("unused.db")).limits
+
 
 def request(max_output_tokens: int = 500, text: str = "q") -> CompletionRequest:
     return CompletionRequest(
@@ -119,9 +121,19 @@ def test_stalled_call_times_out_and_is_recorded_as_unknown_billing(tmp_path: Pat
     [
         pytest.param(False, request(), 90, PaidWorkDisabled, id="paid-mode-off"),
         pytest.param(
-            True, request(max_output_tokens=1201), 90, WorkLimitExceeded, id="output-token-cap"
+            True,
+            request(max_output_tokens=LIMITS.max_output_tokens_per_call + 1),
+            90,
+            WorkLimitExceeded,
+            id="output-token-cap",
         ),
-        pytest.param(True, request(text="x" * 10001), 90, WorkLimitExceeded, id="input-token-cap"),
+        pytest.param(
+            True,
+            request(text="x" * (3 * LIMITS.max_input_tokens_per_call + 3)),
+            90,
+            WorkLimitExceeded,
+            id="input-token-cap",
+        ),
         pytest.param(True, request(), 9, WorkLimitExceeded, id="too-close-to-deadline"),
     ],
 )

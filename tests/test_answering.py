@@ -874,7 +874,8 @@ def test_reasoning_effort_and_per_model_temperatures_are_forwarded(tmp_path: Pat
         ("answer", None, "low"),
         ("repair", None, "low"),
     ]
-    assert provider.calls[1].max_output_tokens == 1200
+    expected = make_profile(tmp_path / "limits.db").limits.max_output_tokens_per_call
+    assert provider.calls[1].max_output_tokens == expected
 
 
 def test_spoiler_isolation_excludes_gm_notes_and_campaign_names_from_corpus_and_engine(

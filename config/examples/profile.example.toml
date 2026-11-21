@@ -29,15 +29,15 @@ queued_expiry_seconds = 120
 request_deadline_seconds = 90
 min_seconds_to_dispatch = 10
 max_paid_calls_per_request = 5
-max_input_tokens_per_call = 10000
-max_output_tokens_per_call = 1200
+max_input_tokens_per_call = 11950
+max_output_tokens_per_call = 2500
 
 [retention]
 metadata_days = 60
 
 [model]
-# OpenRouter model IDs (D11); baseline refined in Stage 4 eval.
-answer_model = "google/gemini-3.8-flash"
+# OpenRouter model IDs (D11, D17). Answer model chosen in the Stage 4 eval.
+answer_model = "meta/muse-ember"
 classifier_model = "google/gemini-3.1-flash-lite"
 # A number from 0 to 2, or "omit" for models whose ZDR endpoint rejects it.
 answer_temperature = "omit"

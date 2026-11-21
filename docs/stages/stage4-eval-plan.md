@@ -1,5 +1,7 @@
 # Stage 4 — Model Comparison Eval Plan
 
+> **Status (2026-11-21):** executed. Results and every answer: [stage4-eval-results.md](stage4-eval-results.md). Ben chose `meta/muse-ember` with a 2,500-token output cap (D17).
+
 > [!IMPORTANT]
 > Per `AGENTS.md`, private campaign evaluation questions, corpus paths, and outputs live under `eval/private/` (gitignored) and are never committed. Get Ben's explicit approval before running paid OpenRouter calls.
 
