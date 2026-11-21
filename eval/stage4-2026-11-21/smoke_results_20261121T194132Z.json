@@ -1,0 +1,173 @@
+{
+  "meta": {
+    "timestamp": "20261121T194132Z",
+    "corpus_sha256": "809ed2574d892cfef38612dc5e976610e7ecfba79ba612e0ff5a66a86563706a",
+    "classifier_model": "google/gemini-3.1-flash-lite",
+    "classifier_temperature": 0.1,
+    "answer_temperature": "omit",
+    "pin_endpoint": "google-vertex/global",
+    "pin_tier": "default",
+    "pinned_models": [
+      "google/gemini-3.8-flash",
+      "google/gemini-4-hydrogen"
+    ],
+    "configs": [
+      {
+        "label": "gemini-3.8-flash / low",
+        "model": "google/gemini-3.8-flash",
+        "reasoning": "low"
+      }
+    ],
+    "limits": {
+      "max_input_chars": 1500,
+      "max_event_age_seconds": 120,
+      "user_cooldown_seconds": 15,
+      "static_reply_cooldown_seconds": 60,
+      "max_active_requests": 1,
+      "max_waiting_requests": 2,
+      "queued_expiry_seconds": 120,
+      "request_deadline_seconds": 90,
+      "min_seconds_to_dispatch": 10,
+      "max_paid_calls_per_request": 5,
+      "max_input_tokens_per_call": 10000,
+      "max_output_tokens_per_call": 1200
+    },
+    "runs": 1,
+    "questions": [
+      1
+    ],
+    "status": "complete"
+  },
+  "records": [
+    {
+      "run": 1,
+      "config": "gemini-3.8-flash / low",
+      "model": "google/gemini-3.8-flash",
+      "answer_reasoning": "low",
+      "question": 1,
+      "variant": "original",
+      "question_text": "What did Trustee Sniv and the Kobolds in Kobold Settlement want us to do in Session 73?",
+      "kind": "answer",
+      "answer_text": "In Session 73, Trustee Sniv and the kobolds wanted the party to eliminate the orc threat encroaching in the Contested Corridors.\n\nIn exchange for clearing out the orcs, Trustee Sniv agreed to grant the party:\n- **Free Travel**: Guaranteed lifelong friendship and unfettered travel throughout all kobold territory.\n- **Private Quarters**: Dedicated personal living space dubbed the \"Quarters of the Orc Slayers\" (complete with a wooden door plaque).\n- **Commemorative Medallions**: Carved wooden medallions crafted by the kobold carver Snivel.\n\nSources\n- Session 73 (2026-09-24) 01:32:36–01:32:44 [S73-T1221]\n- Session 73 (2026-09-24) 01:32:36–01:39:48 [S73-E022]\n- Session 73 (2026-09-24) 01:34:06–01:34:09 [S73-T1237]\n- Session 73 (2026-09-24) 01:35:25–01:35:35 [S73-T1250]\n- Session 73 (2026-09-24) 01:35:57–01:36:04 [S73-T1257]",
+      "evidence_ids": [
+        "S73-T1221",
+        "S73-E022",
+        "S73-T1237",
+        "S73-T1250",
+        "S73-T1257"
+      ],
+      "audit_reason": "answered",
+      "planner_lookups": [
+        {
+          "name": "get_session_overview",
+          "arguments": "{\"session_num\":73}"
+        }
+      ],
+      "model_replies": [
+        "{\n  \"analysis\": \"S73-E022, S73-E023, and transcripts S73-T1221, S73-T1235–T1258 show that Trustee Sniv asked the party to eliminate the orcs in the Contested Corridors on Level 1. In exchange, he promised free travel, private quarters, and carved wooden medallions.\",\n  \"answer\": \"In Session 73, Trustee Sniv and the kobolds wanted the party to eliminate the orc threat encroaching in the Contested Corridors.\\n\\nIn exchange for clearing out the orcs, Trustee Sniv agreed to grant the party:\\n- **Free Travel**: Guaranteed lifelong friendship and unfettered travel throughout all kobold territory.\\n- **Private Quarters**: Dedicated personal living space dubbed the \\\"Quarters of the Orc Slayers\\\" (complete with a wooden door plaque).\\n- **Commemorative Medallions**: Carved wooden medallions crafted by the kobold carver Snivel.\",\n  \"citations\": [\n    {\n      \"id\": \"S73-T1221\",\n      \"quote\": \"you, I hear, are going to take care of the orc problem for us.\"\n    },\n    {\n      \"id\": \"S73-E022\",\n      \"quote\": \"Trustee Sniv agrees that if the party eliminates the orcs in the Contested Corridors, they will receive dedicated private quarters ('Quarters of the Orc Slayers'), commemorative wooden carved medallions from Snivel, and free travel through kobold areas.\"\n    },\n    {\n      \"id\": \"S73-T1237\",\n      \"quote\": \"travel through all of cobold areas.\"\n    },\n    {\n      \"id\": \"S73-T1250\",\n      \"quote\": \"personal quarters of the orc slayers.\"\n    },\n    {\n      \"id\": \"S73-T1257\",\n      \"quote\": \"I could get snivel to make you guys some cool medallions out of wood.\"\n    }\n  ],\n  \"uncertainty_note\": \"\",\n  \"status\": \"complete\",\n  \"clarification_question\": \"\"\n}"
+      ],
+      "error": null,
+      "calls_made": 2,
+      "total_latency_s": 6.121,
+      "total_cost_usd": 0.010491,
+      "cost_complete": true,
+      "truncations": 0,
+      "calls": [
+        {
+          "kind": "planner",
+          "model": "google/gemini-3.8-flash",
+          "answer_reasoning": "low",
+          "http_status": 200,
+          "provider_name": "Google",
+          "service_tier": "provisioned",
+          "openrouter_metadata": {
+            "requested": "google/gemini-3.8-flash",
+            "strategy": "direct",
+            "region": "ATL",
+            "summary": "available=1, selected=Google",
+            "attempt": 1,
+            "is_byok": false,
+            "endpoints": {
+              "total": 7,
+              "available": [
+                {
+                  "provider": "Google",
+                  "model": "google/gemini-3.8-flash-20260902",
+                  "selected": true
+                }
+              ]
+            },
+            "generation_time": 1358
+          },
+          "metadata_hits": [
+            [
+              "region",
+              "ATL"
+            ],
+            [
+              "endpoints.available[0].provider",
+              "Google"
+            ]
+          ],
+          "status": "ok",
+          "expected_cost_usd": 0.001557,
+          "cost_ratio": 1.0,
+          "input_tokens": 1981,
+          "output_tokens": 19,
+          "cost_usd": 0.001557,
+          "finish_reason": "tool_calls",
+          "latency_s": 1.646,
+          "truncated": false,
+          "provider_request_id": "gen-1795290092-l2aRfRCRbzQORUaUdlCO"
+        },
+        {
+          "kind": "answer",
+          "model": "google/gemini-3.8-flash",
+          "answer_reasoning": "low",
+          "http_status": 200,
+          "provider_name": "Google",
+          "service_tier": "provisioned",
+          "openrouter_metadata": {
+            "requested": "google/gemini-3.8-flash",
+            "strategy": "direct",
+            "region": "ATL",
+            "summary": "available=1, selected=Google",
+            "attempt": 1,
+            "is_byok": false,
+            "endpoints": {
+              "total": 7,
+              "available": [
+                {
+                  "provider": "Google",
+                  "model": "google/gemini-3.8-flash-20260902",
+                  "selected": true
+                }
+              ]
+            },
+            "generation_time": 4360
+          },
+          "metadata_hits": [
+            [
+              "region",
+              "ATL"
+            ],
+            [
+              "endpoints.available[0].provider",
+              "Google"
+            ]
+          ],
+          "status": "ok",
+          "expected_cost_usd": 0.008934,
+          "cost_ratio": 1.0,
+          "input_tokens": 9387,
+          "output_tokens": 505,
+          "cost_usd": 0.008934,
+          "finish_reason": "stop",
+          "latency_s": 4.456,
+          "truncated": false,
+          "provider_request_id": "gen-1795290094-UP2ww6QeXBnArFe4iFfe"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "timestamp": "20261121T193125Z",
+    "corpus_sha256": "809ed2574d892cfef38612dc5e976610e7ecfba79ba612e0ff5a66a86563706a",
+    "classifier_model": "google/gemini-3.1-flash-lite",
+    "classifier_temperature": 0.1,
+    "answer_temperature": "omit",
+    "pin_endpoint": "google-vertex/global",
+    "pin_tier": "default",
+    "pinned_models": [
+      "google/gemini-3.8-flash",
+      "google/gemini-4-hydrogen"
+    ],
+    "configs": [
+      {
+        "label": "gemini-3.8-flash / low",
+        "model": "google/gemini-3.8-flash",
+        "reasoning": "low"
+      }
+    ],
+    "limits": {
+      "max_input_chars": 1500,
+      "max_event_age_seconds": 120,
+      "user_cooldown_seconds": 15,
+      "static_reply_cooldown_seconds": 60,
+      "max_active_requests": 1,
+      "max_waiting_requests": 2,
+      "queued_expiry_seconds": 120,
+      "request_deadline_seconds": 90,
+      "min_seconds_to_dispatch": 10,
+      "max_paid_calls_per_request": 5,
+      "max_input_tokens_per_call": 10000,
+      "max_output_tokens_per_call": 1200
+    },
+    "runs": 1,
+    "questions": [
+      1
+    ],
+    "status": "aborted",
+    "fatal": "pinned request served on service_tier 'provisioned', expected default"
+  },
+  "records": []
+}

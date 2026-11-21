@@ -1,0 +1,22 @@
+{
+  "A": {
+    "label": "gemini-4-hydrogen / low",
+    "model": "google/gemini-4-hydrogen",
+    "answer_reasoning": "low"
+  },
+  "B": {
+    "label": "claude-haiku-5.5 / low",
+    "model": "anthropic/claude-haiku-5.5",
+    "answer_reasoning": "low"
+  },
+  "C": {
+    "label": "claude-haiku-5.5 / medium",
+    "model": "anthropic/claude-haiku-5.5",
+    "answer_reasoning": "medium"
+  },
+  "D": {
+    "label": "muse-ember / low",
+    "model": "meta/muse-ember",
+    "answer_reasoning": "low"
+  }
+}
