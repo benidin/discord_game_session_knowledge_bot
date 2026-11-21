@@ -32,7 +32,8 @@ Evaluate candidate OpenRouter ZDR models on real campaign Q&A (Sessions 73–79)
    - Instantiates `OpenRouterProvider`, a fresh temp `StateRunner` per model, `BoundedCaller`, and `SessionAnswerEngine` (`src/session_bot/answering.py`).
    - Keeps the hardcoded `zdr: True`, `data_collection: "deny"`, `require_parameters: True`.
    - Pins endpoints by **slug**, not display name: `provider.only = ["google-vertex/global"]` for both Gemini models, and sends top-level `service_tier: "default"`. A bare provider name such as `"Google"` is not a documented value for `only`. Without a pin, Gemini 3.8 Flash and Gemini 4 Hydrogen can also route to ZDR `priority` endpoints (1.8× price) or `flex` endpoints.
-   - Injects the pin and `service_tier` from the eval runner only (e.g., an eval-only wrapper under `eval/private/`). Production `PROVIDER_PREFERENCES` and `OpenRouterProvider` stay unchanged unless Ben decides otherwise.
+   - Injects the pin, `service_tier` and the metadata header through an **eval-only HTTP session wrapper** under `eval/private/`. `OpenRouterProvider(session, api_key)` takes its session as an argument; the wrapper's `post()` copies the JSON body, sets `body["provider"]["only"]` and `body["service_tier"]`, adds the `X-OpenRouter-Metadata: enabled` header, forwards the call, and records the raw response JSON before returning it unchanged. Do **not** edit `src/session_bot/providers/openrouter.py`, `request_body()`, `PROVIDER_PREFERENCES`, or any other file under `src/`. The wrapper must keep `zdr`, `data_collection` and `require_parameters` exactly as `request_body()` set them.
+   - Reads the OpenRouter key from the key-file path listed in the private eval file. Never print, log, or write the key into results.
    - Sends `X-OpenRouter-Metadata: enabled` and records the serving provider (from `openrouter_metadata`) and the response's `service_tier` for every call, to prove which endpoint and tier actually ran.
    - Runs the questions sequentially per configuration (`max_paid_calls_per_request = 5`, `request_deadline_seconds = 90`, `max_input_tokens_per_call = 10000`, `max_output_tokens_per_call = 1200`, `answer_temperature = "omit"`, `answer_reasoning` per §1).
    - Runs the full set **3 times per configuration**. Temperature is omitted, so answers vary between runs, and one run of 17 ranked questions may not separate close configurations.
@@ -41,11 +42,22 @@ Evaluate candidate OpenRouter ZDR models on real campaign Q&A (Sessions 73–79)
      - per question: outcome `kind`, `answer_text`, `evidence_ids`, `calls_made`, total latency and cost, run number
    - Takes `cost_usd` from OpenRouter's reported `usage.cost`, not from list prices.
    - Flags truncation separately: a call ending with `finish_reason = "length"` is a truncation, not a citation failure. Reasoning tokens count against the 1,200-token output cap, so a thinking model can run out mid-JSON and come back `unverified`.
-2. Confirm with Ben before executing (see §5 for call counts and cost).
+2. **Stop 1 — before any paid call.** Show Ben the runner and its offline check (run against a fake `CompletionClient` or a stub session, zero network), and get explicit approval for the smoke test.
+3. **Smoke test** (~$0.001): Q1 only, run once, on `google/gemini-3.8-flash` (the pinned endpoint). Confirm from the recorded raw response that:
+   - the serving endpoint is `google-vertex/global` and `service_tier` is the default tier. If OpenRouter rejects `"google-vertex/global"` in `only`, or routes elsewhere, stop and report; do not try other routing values without Ben;
+   - per-call records include `kind`, `answer_reasoning`, provider, `service_tier`, tokens, `usage.cost`, `finish_reason` and latency;
+   - the results files land under `eval/private/` only.
+4. **Stop 2 — before the full run.** Report the smoke-test record and the §5 estimate. Get Ben's explicit approval for the full run (3 runs × 5 configurations).
+5. Full run, then write the scoring sheet (§3) and stop. Ben does the scoring.
 
 ## 3. Scoring Criteria
 
 Ben scores each ranked question **pass / partial / fail** against the check lines in `eval/private/stage4_narkhazar_eval.md`. Model names are hidden from the scoring sheet until scoring is done.
+
+**Scoring sheet** (written by the runner after the full run):
+- `eval/private/scoring_<timestamp>.md`: one section per ranked question, containing the question text, its check line, then each run's answers labeled **A–E** in a shuffled order (one fixed letter-to-configuration mapping for the whole sheet). Each answer shows its rendered text, cited evidence IDs and outcome `kind`, plus a blank `Score:` field. No model names, prices, latencies or providers appear on the sheet.
+- `eval/private/scoring_key_<timestamp>.json`: the letter-to-configuration mapping. Ben opens it only after scoring.
+- The trap questions (Q14, Q16–Q18) go in a separate short pipeline-check table, not on the blind sheet.
 
 1. **Citation & factual accuracy:** All claims backed by valid `evidence_id`s; zero `unverified` failures (truncations reported separately); accurate names/numbers.
 2. **Nuance & conflict handling:** Distinguishes confirmed vs. superseded/proposed rulings, surfaces conflicts, and states honest uncertainty when data is incomplete.
