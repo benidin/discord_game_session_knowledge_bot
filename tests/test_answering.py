@@ -670,11 +670,51 @@ def test_answer_request_fits_input_token_budget_with_repair_headroom(tmp_path: P
     assert estimate_input_tokens(provider.calls[1]) <= 3200 - 600 - 200
 
 
+def test_repair_call_fits_input_token_budget_with_dense_reply_and_many_bad_citations(
+    tmp_path: Path,
+) -> None:
+    calls = (ToolCall("t0", "search_events", '{"query": "filler", "limit": 10}'),)
+    long_bad_id = "S99-" + ("X" * 100)
+    bad_citations = tuple(
+        (long_bad_id if i == 0 else f"S99-E{i:03d}", "missing evidence citation quote")
+        for i in range(12)
+    )
+    # ~1800 chars (~4.5 chars/token at max_output_tokens=400) + 12 bad citations.
+    bad_reply = answer_json(
+        answer="The Kobolds offered us the iron key. " + ("Extra prose detail. " * 60),
+        citations=bad_citations,
+    )
+    provider = ScriptedProvider(
+        planner=[CompletionResponse("", tool_calls=calls)],
+        answer=[CompletionResponse(bad_reply)],
+        repair=[CompletionResponse(answer_json())],
+    )
+    result = run_engine(
+        tmp_path,
+        provider,
+        AnswerRequest("What happened in Session 73?"),
+        extra_long_events=True,
+        max_input_tokens_per_call=2800,
+        max_output_tokens_per_call=400,
+    )
+    assert provider.kinds == ["planner", "answer", "repair"]
+    assert result.kind == "answer"
+    assert estimate_input_tokens(provider.calls[2]) <= 2800
+    fix_msg = provider.calls[2].messages[-1].content
+    assert "... (4 more invalid citations)" in fix_msg
+    assert long_bad_id not in fix_msg
+    assert long_bad_id[:64] in fix_msg
+
+
 def test_followup_reloads_carried_evidence_from_corpus_and_blocks_followup_abuse(
     tmp_path: Path,
 ) -> None:
     history = (
-        PriorTurn("Tell me about the crimson lantern", "Hallucinated old bot text.", ("S72-E001",)),
+        PriorTurn(
+            "Tell me about the crimson lantern",
+            "Hallucinated old bot text.",
+            ("S72-E001", "S73-SC01", "CAMPAIGN-STATE"),
+        ),
     )
     provider = ScriptedProvider(planner=[DONE], answer=[CompletionResponse(answer_json())])
     run_engine(
@@ -684,6 +724,8 @@ def test_followup_reloads_carried_evidence_from_corpus_and_blocks_followup_abuse
     )
     evidence_prompt = provider.calls[1].messages[1].content
     assert 'id="S72-E001"' in evidence_prompt
+    assert 'id="S73-SC01"' in evidence_prompt
+    assert 'id="CAMPAIGN-STATE"' in evidence_prompt
     assert "earlier bot answers are not campaign evidence" in evidence_prompt
 
     abuse_provider = ScriptedProvider()
@@ -694,6 +736,35 @@ def test_followup_reloads_carried_evidence_from_corpus_and_blocks_followup_abuse
     )
     assert (refused.kind, refused.text) == ("refusal", OUT_OF_SCOPE_REPLY)
     assert abuse_provider.calls == []
+
+
+def test_followup_does_not_inherit_ancestor_session_range_or_exhaustive_scans(
+    tmp_path: Path,
+) -> None:
+    history = (
+        PriorTurn(
+            "List all our house rules in Session 71",
+            "We agreed flanking uses +2.",
+            ("S71-E001",),
+        ),
+    )
+    provider = ScriptedProvider(planner=[DONE], answer=[CompletionResponse(answer_json())])
+    run_engine(
+        tmp_path,
+        provider,
+        AnswerRequest("What did Boss Skrawng offer?", history),
+    )
+    evidence_prompt = provider.calls[1].messages[1].content
+    assert 'id="S73-E001"' in evidence_prompt
+    assert "EXHAUSTIVE SCANS" not in evidence_prompt
+
+
+def test_session_overview_scenes_are_full_citable_evidence(tmp_path: Path) -> None:
+    provider = ScriptedProvider(planner=[DONE], answer=[CompletionResponse(answer_json())])
+    run_engine(tmp_path, provider, AnswerRequest("What happened in Session 73?"))
+    evidence_prompt = provider.calls[1].messages[1].content
+    scene_line = next(line for line in evidence_prompt.splitlines() if 'id="S73-SC01"' in line)
+    assert 'listing_only="true"' not in scene_line
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 # State — Read First
 
-Updated: 2026-11-20, America/New_York.
+Updated: 2026-11-21, America/New_York.
 
 ## Current Stage
 
@@ -20,14 +20,14 @@ See [docs/stages/stage4.md](docs/stages/stage4.md) for the full inventory:
 - Extended `src/session_bot/knowledge/retrieval.py`: `SessionSummaryRow.stopping_point`, `list_sessions(limit, after_session, before_session)`, `search_summaries(session_from, session_to)`, `search_transcript(speaker)`, `get_evidence_by_ids()`, `get_session_warnings()`, and `first_pass_scan()` with entity/ASR-alias resolution, session/range/latest parsing, and exhaustive-intent scans with session coverage metadata.
 - Added `src/session_bot/knowledge/formatting.py`: ping-safe `escape_mentions()`, trusted SQLite `Sources` formatting, and optional `<https://discord.com/channels/...>` recap jump links.
 - Added `src/session_bot/scope.py`, `src/session_bot/prompts.py`, and `src/session_bot/answering.py`: session + table-ruling scope gate, untrusted-data prompt templates, 8-tool 1-round planner (capped at 6 tool calls), automatic segment & gap-warning hydration, branch carry-over reload, token budgeting with repair headroom, citation validation + 1-call repair, and `SessionAnswerEngine` wired into `src/session_bot/__main__.py`.
-- Added 51 network-free Stage 4 tests across `tests/test_stage4_retrieval_and_formatting.py`, `tests/test_scope.py`, `tests/test_answering.py`, and `tests/test_run.py`, plus `scripts/redgreen.py` mutations `m149`–`m177`.
+- Added 55 network-free Stage 4 tests across `tests/test_stage4_retrieval_and_formatting.py`, `tests/test_scope.py`, `tests/test_answering.py`, and `tests/test_run.py`, plus `scripts/redgreen.py` mutations `m149`–`m184`.
 
 ## Checks Run
 
-- `uv run --offline pytest -q` — 226 passed (175 Stage 1–3 + 51 Stage 4, network-free).
+- `uv run --offline pytest -q` — 230 passed (175 Stage 1–3 + 55 Stage 4, network-free).
 - `uv run --offline ruff check` — 0 errors.
 - `uv run --offline mypy` — 0 errors (`strict = true`, 52 files).
-- `uv run --offline python scripts/redgreen.py` on all 51 new Stage 4 test cases (`m149`–`m177`) — all 51 verified red under targeted mutation and green on unmodified code.
+- `uv run --offline python scripts/redgreen.py` on all Stage 4 test cases (`m149`–`m184`) — all verified red under targeted mutation and green on unmodified code.
 
 ## Live Checks Not Run
 

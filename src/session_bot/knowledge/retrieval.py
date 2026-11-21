@@ -1109,6 +1109,7 @@ class EvidenceRecords:
     """Hydrated corpus records reloaded by arbitrary evidence IDs."""
 
     events: tuple[EventHit, ...] = ()
+    scenes: tuple[SceneRow, ...] = ()
     segments: tuple[TranscriptSegment, ...] = ()
     passages: tuple[PassageHit, ...] = ()
     summaries: tuple[SummaryHit, ...] = ()
@@ -1227,8 +1228,37 @@ def get_evidence_by_ids(
             for r in sum_rows
         )
 
+        scene_rows = con.execute(
+            f"""
+            SELECT sc.scene_id, sc.session_id, s.session_num, sc.seq,
+                   sc.start_us, sc.end_us, sc.location, sc.title, sc.synopsis
+            FROM scenes sc
+            JOIN sessions s ON s.session_id = sc.session_id
+            WHERE sc.scene_id IN ({placeholders})
+            ORDER BY s.chronological_seq ASC, sc.seq ASC
+            """,
+            cleaned,
+        ).fetchall()
+        scenes = tuple(
+            SceneRow(
+                scene_id=str(sc["scene_id"]),
+                session_id=str(sc["session_id"]),
+                session_num=sc["session_num"],
+                seq=int(sc["seq"]),
+                start_us=int(sc["start_us"]),
+                end_us=int(sc["end_us"]),
+                start_ts=format_timestamp_us(int(sc["start_us"])),
+                end_ts=format_timestamp_us(int(sc["end_us"])),
+                location=str(sc["location"]),
+                title=str(sc["title"]),
+                synopsis=str(sc["synopsis"]),
+            )
+            for sc in scene_rows
+        )
+
     return EvidenceRecords(
         events=events,
+        scenes=scenes,
         segments=segments,
         passages=passages,
         summaries=summaries,
@@ -1522,7 +1552,7 @@ def _session_coverage(
     con: sqlite3.Connection,
     session_from: int | None,
     session_to: int | None,
-) -> tuple[int, int | None, int | None, int]:
+) -> tuple[int, int | None, int | None, int, int]:
     filters: list[str] = []
     params: list[object] = []
     if session_from is not None:
@@ -1540,7 +1570,10 @@ def _session_coverage(
             MAX(session_num) AS max_num,
             COALESCE(
                 SUM(CASE WHEN capture_gap_count > 0 OR has_transcript = 0 THEN 1 ELSE 0 END), 0
-            ) AS gap_cnt
+            ) AS gap_cnt,
+            COALESCE(
+                SUM(CASE WHEN session_num IS NULL THEN 1 ELSE 0 END), 0
+            ) AS unnumbered_cnt
         FROM sessions
         WHERE 1 = 1 {filter_sql}
         """,
@@ -1552,6 +1585,7 @@ def _session_coverage(
         row["min_num"],
         row["max_num"],
         int(row["gap_cnt"]),
+        int(row["unnumbered_cnt"]),
     )
 
 
@@ -1563,11 +1597,14 @@ def _format_scan_note(
     max_num: int | None,
     gap_count: int,
     truncated: bool,
+    unnumbered_count: int = 0,
 ) -> str:
     if min_num is not None and max_num is not None:
         scope = (
             f"Session {min_num}" if min_num == max_num else f"Sessions {min_num}-{max_num}"
         )
+        if unnumbered_count > 0:
+            scope = f"{scope} + {unnumbered_count} unnumbered"
     else:
         scope = "corpus"
     gap_note = f", {gap_count} with capture gaps" if gap_count else ""
@@ -1672,9 +1709,9 @@ def first_pass_scan(con: sqlite3.Connection, text: str) -> FirstPassResult:
                 session_num_set.add(int(m.group(1)))
 
         session_nums = tuple(sorted(session_num_set))
-        if session_nums and session_from is None and session_to is None:
+        if len(session_nums) == 1 and session_from is None and session_to is None:
             session_from = session_nums[0]
-            session_to = session_nums[-1]
+            session_to = session_nums[0]
 
         wants_latest = bool(_LATEST_SESSION_RE.search(cleaned))
         wants_state = bool(_CAMPAIGN_STATE_RE.search(cleaned))
@@ -1702,7 +1739,9 @@ def first_pass_scan(con: sqlite3.Connection, text: str) -> FirstPassResult:
 
         exhaustive_intent: str | None = None
         scans: list[ExhaustiveScan] = []
-        sess_cnt, min_num, max_num, gap_cnt = _session_coverage(con, session_from, session_to)
+        sess_cnt, min_num, max_num, gap_cnt, unnumbered_cnt = _session_coverage(
+            con, session_from, session_to
+        )
 
         def _add_scan(intent_name: str, label: str, **kwargs: Any) -> None:
             nonlocal exhaustive_intent
@@ -1728,7 +1767,14 @@ def first_pass_scan(con: sqlite3.Connection, text: str) -> FirstPassResult:
                     sessions_with_gaps=gap_cnt,
                     truncated=truncated,
                     coverage_note=_format_scan_note(
-                        label, trimmed, sess_cnt, min_num, max_num, gap_cnt, truncated
+                        label,
+                        trimmed,
+                        sess_cnt,
+                        min_num,
+                        max_num,
+                        gap_cnt,
+                        truncated,
+                        unnumbered_cnt,
                     ),
                 )
             )

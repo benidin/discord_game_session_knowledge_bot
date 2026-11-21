@@ -428,9 +428,10 @@ def test_get_evidence_by_ids_reloads_all_record_types(tmp_path: Path) -> None:
     try:
         records = get_evidence_by_ids(
             con,
-            ["S73-E001", "S73-T0002", "S73-P0001", "S73-SUM-01", "S99-NOPE"],
+            ["S73-E001", "S73-SC01", "S73-T0002", "S73-P0001", "S73-SUM-01", "S99-NOPE"],
         )
         assert [e.event_id for e in records.events] == ["S73-E001"]
+        assert [sc.scene_id for sc in records.scenes] == ["S73-SC01"]
         assert [s.segment_id for s in records.segments] == ["S73-T0002"]
         assert [p.passage_id for p in records.passages] == ["S73-P0001"]
         assert [ss.section_id for ss in records.summaries] == ["S73-SUM-01"]
@@ -480,6 +481,69 @@ def test_first_pass_scan_resolves_entities_aliases_sessions_and_exhaustive_scans
         fp_unres = first_pass_scan(con, "What are our open quests and unresolved deals?")
         assert fp_unres.exhaustive_intent == "unresolved"
         assert [e.event_id for e in fp_unres.exhaustive_scans[0].events] == ["S73-E001"]
+
+        fp_list = first_pass_scan(con, "Compare Sessions 71 and 73")
+        assert fp_list.session_nums == (71, 73)
+        assert (fp_list.session_from, fp_list.session_to) == (None, None)
+    finally:
+        con.close()
+
+
+def test_unnumbered_session_included_in_scan_coverage_note(tmp_path: Path) -> None:
+    capture_root = tmp_path / "captures"
+    sidecars = tmp_path / "sidecars"
+    _make_session(
+        capture_root,
+        "session-71",
+        session_id="sess-71",
+        started_at="2026-10-01T20:00:00Z",
+        lines=[(1_000_000, 3_000_000, "p1", "Session 71 tavern.")],
+        summary_md="# Tavern\nFlanking +2.",
+    )
+    _make_session(
+        capture_root,
+        "session-72",
+        session_id="sess-72",
+        started_at="2026-10-08T20:00:00Z",
+        lines=[(1_000_000, 3_000_000, "p1", "Session 72 dungeon.")],
+        summary_md="# Dungeon\nEntered.",
+    )
+    _make_session(
+        capture_root,
+        "session-73",
+        session_id="sess-73",
+        started_at="2026-10-15T20:00:00Z",
+        lines=[(1_000_000, 3_000_000, "p1", "Session 73 warrens.")],
+        summary_md="# Warrens\nParley.",
+    )
+    _make_session(
+        capture_root,
+        "bonus-one-shot",
+        session_id="sess-bonus",
+        started_at="2026-10-22T20:00:00Z",
+        lines=[(1_000_000, 3_000_000, "p1", "Bonus one-shot session.")],
+        summary_md="# Bonus\nSide quest.",
+    )
+    cfg = CampaignConfig(
+        schema_version=1,
+        campaign_id="camp-1",
+        campaign_name="Abomination Vaults",
+        capture_root=capture_root,
+        audience="player",
+        allowed_summary_styles=("deep-session-notes",),
+        players=(
+            PlayerMapping(character_name="Kaelen", discord_user_id="1001", display_name="Alex"),
+        ),
+    )
+    out = tmp_path / "corpus.sqlite"
+    build_corpus(cfg, out, extracted_dir=sidecars, overrides=OverridesConfig())
+    con, _ = open_corpus(out)
+    try:
+        fp = first_pass_scan(con, "List all our house rules")
+        assert (
+            "Sessions 71-73 + 1 unnumbered; 4 session(s) scanned"
+            in fp.exhaustive_scans[0].coverage_note
+        )
     finally:
         con.close()
 

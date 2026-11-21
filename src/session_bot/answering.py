@@ -508,6 +508,8 @@ class EvidencePacket:
     ) -> None:
         for ev in records.events:
             self.add_event_hit(con, ev, full=full)
+        for sc in records.scenes:
+            self.add_scene(sc, full=full)
         for seg in records.segments:
             self.add_segment(seg, full=full)
         for pas in records.passages:
@@ -771,8 +773,28 @@ class SessionAnswerEngine:
 
         first = current
         if request.history:
-            seed_text = "\n".join([t.question for t in request.history] + [request.question])
-            first = await self._run(first_pass_scan, self._con, seed_text)
+            hist_text = "\n".join(t.question for t in reversed(request.history))
+            hist = await self._run(first_pass_scan, self._con, hist_text)
+            seen_eids = {e.entity_id for e in current.entities}
+            merged_entities = current.entities + tuple(
+                e for e in hist.entities if e.entity_id not in seen_eids
+            )
+            session_nums = current.session_nums
+            if (
+                not session_nums
+                and current.session_from is None
+                and current.session_to is None
+                and not current.entities
+            ):
+                last_scan = await self._run(
+                    first_pass_scan, self._con, request.history[-1].question
+                )
+                session_nums = last_scan.session_nums
+            first = replace(
+                current,
+                entities=merged_entities,
+                session_nums=session_nums,
+            )
 
         packet = await self._run(self._build_seeded_packet, request, first)
         await self._plan(request, first, packet, caller, trail)
@@ -791,7 +813,10 @@ class SessionAnswerEngine:
             dict.fromkeys(eid for t in reversed(request.history) for eid in t.evidence_ids)
         )
         if carried:
-            packet.add_records(con, get_evidence_by_ids(con, carried[:CARRIED_EVIDENCE]), full=True)
+            carried_slice = carried[:CARRIED_EVIDENCE]
+            packet.add_records(con, get_evidence_by_ids(con, carried_slice), full=True)
+            if "CAMPAIGN-STATE" in carried_slice and not first.wants_campaign_state:
+                packet.add_campaign_state(con, get_campaign_state(con))
 
         if first.wants_campaign_state:
             packet.add_campaign_state(con, get_campaign_state(con))
@@ -870,7 +895,7 @@ class SessionAnswerEngine:
         for warn in overview.warnings:
             packet.add_warning(sess.session_id, sess.session_num, warn)
         for scene in overview.scenes:
-            packet.add_scene(scene, full=False)
+            packet.add_scene(scene, full=True)
         for idx, ev in enumerate(overview.events):
             packet.add_event_hit(self._con, ev, full=idx < full_limit)
         for idx, summary in enumerate(overview.summary_sections):
@@ -1118,8 +1143,8 @@ class SessionAnswerEngine:
         # Leave headroom under max_input_tokens_per_call for one repair turn.
         cap = (
             self._limits.max_input_tokens_per_call
-            - self._limits.max_output_tokens_per_call
-            - 200
+            - (self._limits.max_output_tokens_per_call * 3) // 2
+            - 250
         )
         empty, _ = self._answer_request(request, packet, 0)
         budget_chars = max(0, (cap - estimate_input_tokens(empty)) * 3)
@@ -1147,25 +1172,43 @@ class SessionAnswerEngine:
 
         ok, bad = validate_citations(result, evidence)
         if bad:
+            fix_lines = [f"- {str(b['id'])[:64]}: {b['reason']}" for b in bad[:8]]
+            if len(bad) > 8:
+                fix_lines.append(f"- ... ({len(bad) - 8} more invalid citations)")
             fix = (
                 "Your previous answer had invalid citations:\n"
-                + "\n".join(f"- {b['id']}: {b['reason']}" for b in bad)
+                + "\n".join(fix_lines)
                 + "\nAnswer again. Cite only IDs present in EVIDENCE and copy exact "
                 "verbatim substrings as quotes."
             )
-            repair = CompletionRequest(
-                kind="repair",
-                model=self._models.answer,
-                messages=(
-                    *model_request.messages,
-                    ChatMessage("assistant", response.text),
-                    ChatMessage("user", fix),
-                ),
-                max_output_tokens=self._limits.max_output_tokens_per_call,
-                temperature=self._models.answer_temperature,
-                reasoning_effort=self._models.answer_reasoning,
-                response_schema=ANSWER_SCHEMA,
-            )
+
+            def _build_repair(req: CompletionRequest) -> CompletionRequest:
+                return CompletionRequest(
+                    kind="repair",
+                    model=self._models.answer,
+                    messages=(
+                        *req.messages,
+                        ChatMessage("assistant", response.text),
+                        ChatMessage("user", fix),
+                    ),
+                    max_output_tokens=self._limits.max_output_tokens_per_call,
+                    temperature=self._models.answer_temperature,
+                    reasoning_effort=self._models.answer_reasoning,
+                    response_schema=ANSWER_SCHEMA,
+                )
+
+            repair = _build_repair(model_request)
+            repair_budget = budget_chars
+            while (
+                repair_budget > 0
+                and estimate_input_tokens(repair) > self._limits.max_input_tokens_per_call
+            ):
+                excess_tokens = (
+                    estimate_input_tokens(repair) - self._limits.max_input_tokens_per_call
+                )
+                repair_budget = max(0, repair_budget - excess_tokens * 3 - 50)
+                trimmed_request, evidence = self._answer_request(request, packet, repair_budget)
+                repair = _build_repair(trimmed_request)
             try:
                 response = await caller.call(repair)
             except (WorkLimitExceeded, ProviderError, TimeoutError) as exc:

@@ -1198,8 +1198,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ANS,
-        "        if carried:\n            packet.add_records(",
-        "        if False:\n            packet.add_records(",
+        "        if carried:\n            carried_slice = carried[:CARRIED_EVIDENCE]",
+        "        if False:\n            carried_slice = carried[:CARRIED_EVIDENCE]",
         [
             f"{TAN}test_followup_reloads_carried_evidence_from_corpus_and_blocks_followup_abuse",
             f"{TAN}test_pipeline_integration_with_engine_retry_branching_and_restart_dedup",
@@ -1207,8 +1207,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ANS,
-        "        if bad:\n            fix = (",
-        "        if False:\n            fix = (",
+        "        if bad:\n            fix_lines = [",
+        "        if False:\n            fix_lines = [",
         [
             f"{TAN}test_invalid_citation_gets_one_repair[still-invalid]",
             f"{TAN}test_invalid_citation_gets_one_repair[fixed]",
@@ -1243,6 +1243,48 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
         "            answerer = engine",
         "            answerer = stage3_answerer",
         [f"{TRU_T}test_serve_wires_session_answer_engine_when_corpus_is_present"],
+    ),
+    (
+        RET,
+        "        if len(session_nums) == 1 and session_from is None and session_to is None:\n            session_from = session_nums[0]\n            session_to = session_nums[0]",
+        "        if session_nums and session_from is None and session_to is None:\n            session_from = session_nums[0]\n            session_to = session_nums[-1]",
+        [f"{TS4R}test_first_pass_scan_resolves_entities_aliases_sessions_and_exhaustive_scans"],
+    ),
+    (
+        RET,
+        '        if unnumbered_count > 0:\n            scope = f"{scope} + {unnumbered_count} unnumbered"',
+        '        if False:\n            scope = f"{scope} + {unnumbered_count} unnumbered"',
+        [f"{TS4R}test_unnumbered_session_included_in_scan_coverage_note"],
+    ),
+    (
+        RET,
+        "        scenes=scenes,",
+        "        scenes=(),",
+        [f"{TS4R}test_get_evidence_by_ids_reloads_all_record_types"],
+    ),
+    (
+        ANS,
+        "                repair_budget > 0\n                and estimate_input_tokens(repair) > self._limits.max_input_tokens_per_call",
+        "                False\n                and estimate_input_tokens(repair) > self._limits.max_input_tokens_per_call",
+        [f"{TAN}test_repair_call_fits_input_token_budget_with_dense_reply_and_many_bad_citations"],
+    ),
+    (
+        ANS,
+        '            if "CAMPAIGN-STATE" in carried_slice and not first.wants_campaign_state:',
+        "            if False:",
+        [f"{TAN}test_followup_reloads_carried_evidence_from_corpus_and_blocks_followup_abuse"],
+    ),
+    (
+        ANS,
+        "            first = replace(\n                current,\n                entities=merged_entities,\n                session_nums=session_nums,\n            )",
+        '            first = await self._run(\n                first_pass_scan,\n                self._con,\n                "\\n".join([t.question for t in request.history] + [request.question]),\n            )',
+        [f"{TAN}test_followup_does_not_inherit_ancestor_session_range_or_exhaustive_scans"],
+    ),
+    (
+        ANS,
+        "        for scene in overview.scenes:\n            packet.add_scene(scene, full=True)",
+        "        for scene in overview.scenes:\n            packet.add_scene(scene, full=False)",
+        [f"{TAN}test_session_overview_scenes_are_full_citable_evidence"],
     ),
 ]
 

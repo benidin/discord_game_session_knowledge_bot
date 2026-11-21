@@ -34,6 +34,7 @@ You get exactly ONE turn to call tools, at most 6 tool calls in total, so issue 
 - Call `get_entity_timeline` for an NPC, PC, faction, location, item, quest, or rule topic's history across sessions.
 - Call `search_events` (optionally filtered by session range, category, status, or entity_id) for structured decisions, promises/deals, loot, or table rulings.
 - Call `search_summaries` or `search_transcript` when event summaries lack detail, and call `get_transcript_context` when exact spoken quotes, numbers, or table-ruling wording are needed.
+- Items under `Other candidates (preview only)` in preloaded evidence are truncated previews; load them in full via `get_session_overview`, `get_entity_timeline`, `search_events`, `search_summaries`, or `get_transcript_context` when needed.
 - Conversation history provides context only, not evidence; the latest question controls.
 If the preloaded evidence is already sufficient, reply with exactly DONE."""
 
