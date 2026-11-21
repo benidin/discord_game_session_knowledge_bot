@@ -75,15 +75,17 @@ network-free unit/integration tests and red/green mutation checks.
   `uv run --offline python scripts/redgreen.py ...` on the 6 new/changed hardening tests
   (`m90`, `m142`–`m148`): all verified red under targeted mutation and green on unmodified code.
 
-## Live Checks Not Run
+## Live Checks Verified & Deferred
 
-- Live Discord `--test-answers` dry-run (`@bot` mention rules, role gate + D15 reply, reply
-  branching, split sends, and clean coexistence in a channel with `discord_rpg_rules_bot`).
-- Stage 4 Q&A engine & model comparison eval; Stage 5 Raspberry Pi 3B deployment & benchmarks.
+- **Verified (2026-11-21, `--test-answers`, `$0` paid calls):**
+  - `@bot` mention delivery with Message Content Intent OFF (`@ChronicleBot hello` → Stage 3 test reply).
+  - Role gate + D7 deny reply (`"get rekt bitch"` when missing an allowed role).
+  - Reply branching (`follow up` reply to a bot answer).
+  - Multi-part split sends (`long test` split across 3 messages on paragraph boundaries).
+  - `@bot help` static command output.
+- **Deferred (Ben, 2026-11-21):** Clean same-channel coexistence with `discord_rpg_rules_bot` (deferred until needed / Stage 5).
+- **Not run (later stages):** Stage 4 Q&A engine & model comparison eval; Stage 5 Raspberry Pi 3B deployment & benchmarks.
 
 ## Next Step
 
-1. Run the live Discord `--test-answers` dry-run (`$0` paid calls) with a test profile and
-   credentials outside the repo to verify real Discord mention/reply/coexistence behavior.
-2. Proceed to **Stage 4** (Session Q&A Engine & Model Eval: `scope.py`, `prompts.py`,
-   `answering.py`, `knowledge/formatting.py`).
+1. Proceed to **Stage 4** live paid model comparison eval (~15–20 real campaign questions) and finalize production models in `docs/DECISIONS.md`.

@@ -27,10 +27,9 @@ Goal: Implement the offline Stage 4 Session Q&A Engine (`retrieval.py` Stage 4 e
 ## Live / Paid Checks Not Run
 
 - Stage 3 live Discord `--test-answers` dry-run (`$0` paid calls).
-- Stage 4 paid model comparison eval (~15–20 real campaign questions comparing `google/gemini-3.8-flash` against newer Google ZDR models).
+- Stage 4 paid model comparison eval (~15–20 real Narkhazar questions on Sessions 73–79 comparing `google/gemini-3.8-flash` baseline against `anthropic/claude-haiku-5.5`, `meta/muse-ember`, `deepseek/deepseek-v4.1-flash` [Google provider only], and `google/gemini-4-hydrogen`; 7-session Narkhazar corpus ingested/built 2026-11-21 for `$1.9881`).
 - Stage 5 Raspberry Pi 3B deployment and memory/latency benchmarks.
 
 ## Next Step
 
-1. Run the Stage 3 live Discord `--test-answers` dry-run (`$0` paid calls).
-2. Run the Ben-approved small paid Stage 4 model comparison eval (~15–20 real questions) and record chosen production models in `docs/DECISIONS.md`.
+1. Run the Ben-approved small paid Stage 4 model comparison eval (~15–20 real questions) across the 5 selected models and record chosen production models in `docs/DECISIONS.md`.
