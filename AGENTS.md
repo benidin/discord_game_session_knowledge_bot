@@ -18,7 +18,7 @@ This is Ben's personal, single-user project, not a product. Don't keep project f
 | `docs/lessons.md` | Mistakes agents made and the rule that prevents a repeat | When something went wrong that a rule would have stopped |
 | `docs/architecture.md` | Components, data flow, which code owns which files | When the structure changes |
 | `docs/plans/` | One plan per feature | Move to `docs/archive/` when done |
-| `docs/reviews/` | Code reviews, `YYYY-MM-DD-topic.md` | |
+| `docs/reviews/` | Reviews of the project's work, `YYYY-MM-DD-<kind>-<scope>.md` (see Reviews) | In the same turn as the review and as each fix lands. Never moved to `docs/archive/` |
 | `docs/runbooks/` | Release, deploy, manual and live test steps; one-time setup checklists | |
 | `scratch/` | Logs, probe files, throwaway copies. Git-ignored | Delete when done |
 | `CHANGELOG.md` | User-facing changes per version | Each version bump |
@@ -93,6 +93,13 @@ Every project uses these words the same way:
 - Prove each new or changed test can fail: see it fail against code without the behavior (write the test first, or break the code in a scratch copy, never in the real files), then see it pass. A failure from a typo or import error doesn't count.
 - No tests that restate the implementation or can't fail.
 - Unit tests don't touch the network or real accounts. Live or integration tests are separate recipes and run only when Ben asks.
+
+## Reviews
+
+- Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md`, in the same turn as the review: `/code-review`, `/security-review`, a review Ben asks for, a design or plan review, a review of Muse's work. `<kind>` is the sort of review (`code-review`, `plan-review`); `<scope>` is what was reviewed (a version, milestone, branch or area). Writing about the project's subject (a campaign's encounter reviews) is content, not a review.
+- Use the format in `docs/runbooks/review-writeup.md`: a header saying what was reviewed and how, a findings table with a status per finding, and how the fixes were checked.
+- Update the file in the same turn as each fix and name it in that fix's commit (`Source: docs/reviews/<file>`). A choice Ben makes about a finding goes in `docs/decisions.md` too.
+- Reviews stay in `docs/reviews/`; they never move to `docs/archive/`. Older reviews keep their file names and wording.
 
 ## Git
 
