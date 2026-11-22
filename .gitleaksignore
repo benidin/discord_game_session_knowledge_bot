@@ -1,0 +1,5 @@
+# False positives in history, ignored by Ben's decision (2026-11-21, migration to project-template).
+# tests/test_usage.py:15: fake 18-character OpenRouter key label; the test checks it is never printed.
+4c1d0fc18519360cf0fbfe45b01216e9b4dd006f:tests/test_usage.py:generic-api-key:15
+# eval Stage 4 raw results line 373: a provider's encrypted reasoning_details blob, not a key.
+03adfc0280c5c21a78ad1d075cb54b3764f42a86:eval/stage4-2026-11-21/results_raw_20261121T194310Z.jsonl:generic-api-key:373

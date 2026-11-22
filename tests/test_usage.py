@@ -12,7 +12,7 @@ from session_bot.providers.openrouter import KeyUsageService
 from session_bot.usage import UsageUnavailable, format_usage, parse_key_response
 from tests.fakes import START
 
-SECRET_LABEL = "sk-or-v1-abc...xyz"
+SECRET_LABEL = "sk-or-v1-abc...xyz"  # gitleaks:allow - fake key label
 
 
 class _FakeResponse:
