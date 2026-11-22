@@ -42,9 +42,12 @@ fmt-python:
 fmt-check-python:
     uv run ruff format --check --extend-exclude eval .
 
+# eval/stage4-2026-11-21 is the recorded Stage 4 eval (D18): not linted, by Ben's
+# decision during the move to project-template. The rest of eval/ is linted.
+
 [working-directory: '.']
 lint-python:
-    uv run ruff check .
+    uv run ruff check --extend-exclude eval/stage4-2026-11-21 .
     uv run mypy
 
 [working-directory: '.']
