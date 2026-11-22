@@ -82,7 +82,7 @@ Every project uses these words the same way:
 - The pre-commit hook checks the whole working tree, not only staged files. If it fails on a file you didn't change, don't fix, stash or revert that file: stop and tell Ben.
 - Never use `--no-verify`. Never disable or weaken a lint rule, test or hook to get green. If a rule is wrong, ask Ben.
 - A suppression comment (`# noqa` and the like) is for one line where the rule is wrong for that line, with the reason on the line. Say in the commit that you added one.
-- A migrated project may carry lint debt Ben approved: a rule ignored on the lint command in `project.just`, or the template's checker in a recipe outside `just check`, each naming a `TODO.md` item (list in `docs/decisions.md`). Never add to that debt. Remove an entry when its item is done.
+- A migrated project may carry lint debt Ben approved: a rule ignored on the lint command in `project.just`, a baseline file of recorded findings passed on that command, or a checker in a recipe outside `just check`, each naming a `TODO.md` item (list in `docs/decisions.md`). Never add to that debt. Remove an entry when its item is done.
 - Report what you ran and what happened, not what should work.
 - Logs, command output you save, probe files and throwaway copies go in `scratch/` (git-ignored). Never write them anywhere else in the repo, and never outside it (the parent folder, the home folder).
 - Keep these kinds of evidence separate in `STATE.md`, `TODO.md` and commits: automated tests; built and run locally; UI checked by hand; live service; on device or on another OS. Claim only what actually ran. A cross-compile is not "tested on Windows".
