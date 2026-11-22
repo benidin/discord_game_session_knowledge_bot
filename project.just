@@ -30,14 +30,17 @@ setup-python:
     uv --version
     uv sync
 
+# eval/ holds recorded eval artifacts (D18), including the runner that produced them:
+# the formatter and autofix leave it as recorded.
+
 [working-directory: '.']
 fmt-python:
-    uv run ruff format .
-    uv run ruff check --fix .
+    uv run ruff format --extend-exclude eval .
+    uv run ruff check --fix --extend-exclude eval .
 
 [working-directory: '.']
 fmt-check-python:
-    uv run ruff format --check .
+    uv run ruff format --check --extend-exclude eval .
 
 [working-directory: '.']
 lint-python:
