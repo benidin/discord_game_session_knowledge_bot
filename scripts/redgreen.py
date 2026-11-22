@@ -341,8 +341,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         EXT,
-        'if s_str not in seg_map:\n                raise ExtractionValidationError(\n                    f"events[{idx}] cites unknown segment_id {s_str!r}"',
-        'if False:\n                raise ExtractionValidationError(\n                    f"events[{idx}] cites unknown segment_id {s_str!r}"',
+        'if s_str not in seg_map:\n                raise ExtractionValidationError(f"events[{idx}] cites unknown segment_id {s_str!r}")',
+        'if False:\n                raise ExtractionValidationError(f"events[{idx}] cites unknown segment_id {s_str!r}")',
         [f"{TE}test_extractor_rejects_unknown_segment_ids_and_supports_single_repair"],
     ),
     (
@@ -985,7 +985,7 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ST,
-        '                self._conn.execute(\n                    "UPDATE audit_records SET expires_at = MAX(expires_at, ?)"\n                    " WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )\n                self._conn.execute(\n                    "UPDATE reports SET expires_at = MAX(expires_at, ?)"\n                    " WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )',
+        '                self._conn.execute(\n                    "UPDATE audit_records SET expires_at = MAX(expires_at, ?)"\n                    " WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )\n                self._conn.execute(\n                    "UPDATE reports SET expires_at = MAX(expires_at, ?) WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )',
         "                pass",
         [f"{TS_T}test_linked_audit_and_reports_share_rolling_conversation_retention"],
     ),
