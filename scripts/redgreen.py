@@ -329,8 +329,10 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         OR,
-        '        except (aiohttp.ClientError, TimeoutError):\n            raise ProviderError(\n                "OpenRouter connection failed after sending",',
-        '        except aiohttp.ClientConnectorError:\n            raise ProviderError(\n                "OpenRouter connection failed after sending",',
+        "        except (aiohttp.ClientError, TimeoutError):\n            raise ProviderError(\n"
+        '                "OpenRouter connection failed after sending",',
+        "        except aiohttp.ClientConnectorError:\n            raise ProviderError(\n"
+        '                "OpenRouter connection failed after sending",',
         [f"{TOR}test_openrouter_provider_handles_timeout_as_ambiguous_retryable"],
     ),
     (
@@ -341,8 +343,12 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         EXT,
-        'if s_str not in seg_map:\n                raise ExtractionValidationError(f"events[{idx}] cites unknown segment_id {s_str!r}")',
-        'if False:\n                raise ExtractionValidationError(f"events[{idx}] cites unknown segment_id {s_str!r}")',
+        "if s_str not in seg_map:\n"
+        '                raise ExtractionValidationError(f"events[{idx}] cites unknown segment_id '
+        '{s_str!r}")',
+        "if False:\n"
+        '                raise ExtractionValidationError(f"events[{idx}] cites unknown segment_id '
+        '{s_str!r}")',
         [f"{TE}test_extractor_rejects_unknown_segment_ids_and_supports_single_repair"],
     ),
     (
@@ -389,7 +395,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         EXT,
-        'if seq in event_seqs:\n            raise ExtractionValidationError(f"duplicate event seq {seq}")',
+        "if seq in event_seqs:\n"
+        '            raise ExtractionValidationError(f"duplicate event seq {seq}")',
         'if False:\n            raise ExtractionValidationError(f"duplicate event seq {seq}")',
         [f"{TE}test_extractor_rejects_duplicate_or_nonpositive_event_seq"],
     ),
@@ -420,13 +427,15 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         CFG,
-        '        if key not in self._raw:\n            raise ProfileError(f"missing {self._where(key)}")',
+        "        if key not in self._raw:\n"
+        '            raise ProfileError(f"missing {self._where(key)}")',
         "        if False:\n            return None",
         [f"{BAD_PROF}[missing-field]"],
     ),
     (
         CFG,
-        '        if self._raw:\n            unknown = ", ".join(sorted(self._where(k) for k in self._raw))',
+        "        if self._raw:\n"
+        '            unknown = ", ".join(sorted(self._where(k) for k in self._raw))',
         '        if False:\n            unknown = ""',
         [f"{BAD_PROF}[unknown-top-level-field]", f"{BAD_PROF}[unknown-nested-field]"],
     ),
@@ -497,7 +506,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         CFG,
-        "        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 2:",
+        "        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= "
+        "value <= 2:",
         "        if False:",
         [f"{BAD_PROF}[temperature-not-a-number]", f"{BAD_PROF}[temperature-out-of-range]"],
     ),
@@ -509,8 +519,10 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         CFG,
-        '    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n        if value == "omit":\n            return None',
-        "    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n        if False:\n            return None",
+        "    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n"
+        '        if value == "omit":\n            return None',
+        "    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n"
+        "        if False:\n            return None",
         [f"{TPC}test_temperature_can_be_left_out_per_model"],
     ),
     (
@@ -563,13 +575,15 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ADM,
-        "        if user_id in self._outstanding:\n            return AdmissionResult.USER_OUTSTANDING, None",
+        "        if user_id in self._outstanding:\n"
+        "            return AdmissionResult.USER_OUTSTANDING, None",
         "        if False:\n            return AdmissionResult.USER_OUTSTANDING, None",
         [f"{TA}test_queue_is_bounded_and_one_request_per_user"],
     ),
     (
         ADM,
-        "        if user_id in self._last_admitted:\n            return AdmissionResult.COOLDOWN, None",
+        "        if user_id in self._last_admitted:\n"
+        "            return AdmissionResult.COOLDOWN, None",
         "        if False:\n            return AdmissionResult.COOLDOWN, None",
         [f"{TA}test_user_cooldown_applies_after_their_request_finishes"],
     ),
@@ -631,14 +645,17 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ST,
-        '            self._conn.execute("DELETE FROM reports WHERE conversation_id = ?", (conversation_id,))',
+        '            self._conn.execute("DELETE FROM reports WHERE conversation_id = ?", '
+        "(conversation_id,))",
         "            pass",
         [f"{TS_T}test_forget_also_deletes_the_conversations_audit_records_and_reports"],
     ),
     (
         ST,
-        '                    "SELECT * FROM audit_records WHERE expires_at > ? ORDER BY id DESC LIMIT ?",',
-        '                    "SELECT * FROM audit_records WHERE expires_at != ? ORDER BY id DESC LIMIT ?",',
+        '                    "SELECT * FROM audit_records WHERE expires_at > ? ORDER BY id DESC '
+        'LIMIT ?",',
+        '                    "SELECT * FROM audit_records WHERE expires_at != ? ORDER BY id DESC '
+        'LIMIT ?",',
         [f"{TS_T}test_audit_records_expire_and_can_be_purged"],
     ),
     (
@@ -649,8 +666,10 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         BND,
-        '        if attempt_id is None:\n            raise WorkLimitExceeded("paid call limit reached for this request")',
-        '        if attempt_id == -1:\n            raise WorkLimitExceeded("paid call limit reached for this request")',
+        "        if attempt_id is None:\n"
+        '            raise WorkLimitExceeded("paid call limit reached for this request")',
+        "        if attempt_id == -1:\n"
+        '            raise WorkLimitExceeded("paid call limit reached for this request")',
         [f"{TB_T}test_call_limit_cannot_be_exceeded"],
     ),
     (
@@ -694,7 +713,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         BND,
-        "            if self._deadline - self._monotonic() - wait < self._limits.min_seconds_to_dispatch:",
+        "            if self._deadline - self._monotonic() - wait < "
+        "self._limits.min_seconds_to_dispatch:",
         "            if False:",
         [f"{TB_T}test_rate_limited_call_gets_one_bounded_retry[no-retry-near-deadline]"],
     ),
@@ -735,13 +755,15 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         OR,
-        "        if self._cached is not None and self._monotonic() - self._cached[0] < USAGE_CACHE_SECONDS:",
+        "        if self._cached is not None and self._monotonic() - self._cached[0] < "
+        "USAGE_CACHE_SECONDS:",
         "        if False:",
         [f"{TU_T}test_key_usage_service_reads_only_this_key_and_caches_for_a_minute"],
     ),
     (
         OR,
-        '        if status != 200:\n            raise UsageUnavailable(f"OpenRouter HTTP {status}")',
+        "        if status != 200:\n"
+        '            raise UsageUnavailable(f"OpenRouter HTTP {status}")',
         "        if False:\n            pass",
         [f"{TU_T}test_key_usage_service_raises_unavailable_on_http_error"],
     ),
@@ -762,7 +784,9 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         TRN,
-        "    if (\n        ref is not None\n        and ref.type is discord.MessageReferenceType.default\n        and ref.channel_id == message.channel.id\n    ):",
+        "    if (\n        ref is not None\n"
+        "        and ref.type is discord.MessageReferenceType.default\n"
+        "        and ref.channel_id == message.channel.id\n    ):",
         "    if ref is not None:",
         [f"{TTR_T}test_only_same_channel_replies_carry_a_reference"],
     ),
@@ -811,8 +835,11 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         TRN,
-        '        except (discord.HTTPException, aiohttp.ClientError, TimeoutError) as exc:\n            log.warning("role recheck failed: %s", type(exc).__name__)\n            return False',
-        "        except (discord.HTTPException, aiohttp.ClientError, TimeoutError):\n            return True",
+        "        except (discord.HTTPException, aiohttp.ClientError, TimeoutError) as exc:\n"
+        '            log.warning("role recheck failed: %s", type(exc).__name__)\n'
+        "            return False",
+        "        except (discord.HTTPException, aiohttp.ClientError, TimeoutError):\n"
+        "            return True",
         [f"{TTR_T}test_role_recheck_fails_closed[left-server]"],
     ),
     (
@@ -838,20 +865,33 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         PIP,
-        "        if (now - message.created_at).total_seconds() > profile.limits.max_event_age_seconds:",
+        "        if (now - message.created_at).total_seconds() > "
+        "profile.limits.max_event_age_seconds:",
         "        if False:",
         [f"{TP_T}test_stale_event_is_ignored"],
     ),
     (
         PIP,
-        '        if not await s.still_authorized(message):\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(message, invocation_id, question, "rejected", "role-revoked")',
-        '        if False:\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(message, invocation_id, question, "rejected", "role-revoked")',
+        "        if not await s.still_authorized(message):\n"
+        '            await self._set_status(invocation_id, "rejected")\n'
+        '            await self._audit(message, invocation_id, question, "rejected", '
+        '"role-revoked")',
+        '        if False:\n            await self._set_status(invocation_id, "rejected")\n'
+        '            await self._audit(message, invocation_id, question, "rejected", '
+        '"role-revoked")',
         [f"{TP_T}test_author_who_lost_the_role_gets_no_answer[revoked-while-queued]"],
     ),
     (
         PIP,
-        '        if not await s.still_authorized(message):\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(\n                message,\n                invocation_id,\n                question,\n                "rejected",\n                "role-revoked-before-posting",',
-        '        if False:\n            await self._set_status(invocation_id, "rejected")\n            await self._audit(\n                message,\n                invocation_id,\n                question,\n                "rejected",\n                "role-revoked-before-posting",',
+        "        if not await s.still_authorized(message):\n"
+        '            await self._set_status(invocation_id, "rejected")\n'
+        "            await self._audit(\n                message,\n"
+        '                invocation_id,\n                question,\n                "rejected",\n'
+        '                "role-revoked-before-posting",',
+        '        if False:\n            await self._set_status(invocation_id, "rejected")\n'
+        "            await self._audit(\n                message,\n"
+        '                invocation_id,\n                question,\n                "rejected",\n'
+        '                "role-revoked-before-posting",',
         [f"{TP_T}test_author_who_lost_the_role_gets_no_answer[revoked-before-posting]"],
     ),
     (
@@ -862,8 +902,10 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         PIP,
-        "            await s.state.call(lambda st: st.record_posted(turn, sent, failed_at, renew=False))",
-        "            await s.state.call(lambda st: st.record_posted(turn, sent, failed_at, renew=True))",
+        "            await s.state.call(lambda st: st.record_posted(turn, sent, failed_at, "
+        "renew=False))",
+        "            await s.state.call(lambda st: st.record_posted(turn, sent, failed_at, "
+        "renew=True))",
         [f"{TP_T}test_partially_sent_answer_keeps_its_parts_linked_but_does_not_renew_retention"],
     ),
     (
@@ -898,13 +940,16 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         PIP,
-        "            async with s.sender.typing(message.channel_id):\n                outcome = await s.answerer(AnswerRequest(question, history), caller)",
+        "            async with s.sender.typing(message.channel_id):\n"
+        "                outcome = await s.answerer(AnswerRequest(question, history), caller)",
         "            outcome = await s.answerer(AnswerRequest(question, history), caller)",
         [f"{TP_T}test_typing_is_shown_while_the_answer_is_worked_out"],
     ),
     (
         PIP,
-        "            parent = await s.state.call(\n                lambda st: st.find_answer_turn(guild_id, message.channel_id, ref, now)\n            )",
+        "            parent = await s.state.call(\n"
+        "                lambda st: st.find_answer_turn(guild_id, message.channel_id, ref, now)\n"
+        "            )",
         "            parent = None",
         [
             f"{TP_T}test_answer_is_posted_and_a_mentioned_reply_continues_the_conversation",
@@ -943,7 +988,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ADMN,
-        '        if not args.yes:\n            print("Re-run with --yes to delete it.")\n            return 1',
+        '        if not args.yes:\n            print("Re-run with --yes to delete it.")\n'
+        "            return 1",
         "        if False:\n            return 1",
         [f"{TAD_T}test_forget_needs_confirmation_and_deletes_only_that_conversation"],
     ),
@@ -955,7 +1001,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         MAIN,
-        "        if not args.test_answers:\n            openrouter_key = read_credential(profile.openrouter_key_credential)",
+        "        if not args.test_answers:\n"
+        "            openrouter_key = read_credential(profile.openrouter_key_credential)",
         "        if False:\n            openrouter_key = None",
         [f"{TRU_T}test_bot_refuses_to_start_without_its_credentials_and_corpus[no-openrouter-key]"],
     ),
@@ -985,7 +1032,14 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ST,
-        '                self._conn.execute(\n                    "UPDATE audit_records SET expires_at = MAX(expires_at, ?)"\n                    " WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )\n                self._conn.execute(\n                    "UPDATE reports SET expires_at = MAX(expires_at, ?) WHERE conversation_id = ?",\n                    (expiry, turn.conversation_id),\n                )',
+        "                self._conn.execute(\n"
+        '                    "UPDATE audit_records SET expires_at = MAX(expires_at, ?)"\n'
+        '                    " WHERE conversation_id = ?",\n'
+        "                    (expiry, turn.conversation_id),\n                )\n"
+        "                self._conn.execute(\n"
+        '                    "UPDATE reports SET expires_at = MAX(expires_at, ?) WHERE '
+        'conversation_id = ?",\n                    (expiry, turn.conversation_id),\n'
+        "                )",
         "                pass",
         [f"{TS_T}test_linked_audit_and_reports_share_rolling_conversation_retention"],
     ),
@@ -1017,7 +1071,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         TRN,
-        "        finally:\n            task.cancel()\n            with contextlib.suppress(asyncio.CancelledError):\n                await task",
+        "        finally:\n            task.cancel()\n"
+        "            with contextlib.suppress(asyncio.CancelledError):\n                await task",
         "        finally:\n            task.cancel()",
         [f"{TTR_T}test_typing_context_awaits_task_cancellation_on_exit"],
     ),
@@ -1031,7 +1086,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     (
         RET,
         "        \"AND LOWER(ts.speaker_label) LIKE '%' || LOWER(?) || '%' ESCAPE '\\\\'\"",
-        "        \"AND (1 = 1 OR LOWER(ts.speaker_label) LIKE '%' || LOWER(?) || '%' ESCAPE '\\\\')\"",
+        "        \"AND (1 = 1 OR LOWER(ts.speaker_label) LIKE '%' || LOWER(?) || '%' ESCAPE "
+        "'\\\\')\"",
         [f"{TS4R}test_search_summaries_range_and_search_transcript_speaker_filter"],
     ),
     (
@@ -1132,8 +1188,12 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         SCP,
-        '    return {\n        "allow": Scope.ALLOW,\n        "clarify": Scope.CLARIFY,\n        "generic_rules": Scope.GENERIC_RULES,\n        "spoiler": Scope.SPOILER,\n    }.get(str(decision), Scope.DENY)',
-        '    return {\n        "allow": Scope.DENY,\n        "clarify": Scope.DENY,\n        "generic_rules": Scope.DENY,\n        "spoiler": Scope.DENY,\n    }.get(str(decision), Scope.ALLOW)',
+        '    return {\n        "allow": Scope.ALLOW,\n        "clarify": Scope.CLARIFY,\n'
+        '        "generic_rules": Scope.GENERIC_RULES,\n        "spoiler": Scope.SPOILER,\n'
+        "    }.get(str(decision), Scope.DENY)",
+        '    return {\n        "allow": Scope.DENY,\n        "clarify": Scope.DENY,\n'
+        '        "generic_rules": Scope.DENY,\n        "spoiler": Scope.DENY,\n'
+        "    }.get(str(decision), Scope.ALLOW)",
         [
             f"{TSC}test_classifier_decision_parses_and_fails_closed[allow]",
             f"{TSC}test_classifier_decision_parses_and_fails_closed[clarify]",
@@ -1234,7 +1294,9 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ANS,
-        "        planner_tokens = (\n            PLANNER_OUTPUT_TOKENS\n            if self._models.answer_reasoning is None\n            else self._limits.max_output_tokens_per_call\n        )",
+        "        planner_tokens = (\n            PLANNER_OUTPUT_TOKENS\n"
+        "            if self._models.answer_reasoning is None\n"
+        "            else self._limits.max_output_tokens_per_call\n        )",
         "        planner_tokens = PLANNER_OUTPUT_TOKENS",
         [f"{TAN}test_reasoning_effort_and_per_model_temperatures_are_forwarded"],
     ),
@@ -1246,13 +1308,16 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         RET,
-        "        if len(session_nums) == 1 and session_from is None and session_to is None:\n            session_from = session_nums[0]\n            session_to = session_nums[0]",
-        "        if session_nums and session_from is None and session_to is None:\n            session_from = session_nums[0]\n            session_to = session_nums[-1]",
+        "        if len(session_nums) == 1 and session_from is None and session_to is None:\n"
+        "            session_from = session_nums[0]\n            session_to = session_nums[0]",
+        "        if session_nums and session_from is None and session_to is None:\n"
+        "            session_from = session_nums[0]\n            session_to = session_nums[-1]",
         [f"{TS4R}test_first_pass_scan_resolves_entities_aliases_sessions_and_exhaustive_scans"],
     ),
     (
         RET,
-        '        if unnumbered_count > 0:\n            scope = f"{scope} + {unnumbered_count} unnumbered"',
+        "        if unnumbered_count > 0:\n"
+        '            scope = f"{scope} + {unnumbered_count} unnumbered"',
         '        if False:\n            scope = f"{scope} + {unnumbered_count} unnumbered"',
         [f"{TS4R}test_unnumbered_session_included_in_scan_coverage_note"],
     ),
@@ -1264,8 +1329,10 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ANS,
-        "                repair_budget > 0\n                and estimate_input_tokens(repair) > self._limits.max_input_tokens_per_call",
-        "                False\n                and estimate_input_tokens(repair) > self._limits.max_input_tokens_per_call",
+        "                repair_budget > 0\n                and estimate_input_tokens(repair) > "
+        "self._limits.max_input_tokens_per_call",
+        "                False\n                and estimate_input_tokens(repair) > "
+        "self._limits.max_input_tokens_per_call",
         [f"{TAN}test_repair_call_fits_input_token_budget_with_dense_reply_and_many_bad_citations"],
     ),
     (
@@ -1276,8 +1343,13 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ANS,
-        "            first = replace(\n                current,\n                entities=merged_entities,\n                session_nums=session_nums,\n            )",
-        '            first = await self._run(\n                first_pass_scan,\n                self._con,\n                "\\n".join([t.question for t in request.history] + [request.question]),\n            )',
+        "            first = replace(\n                current,\n"
+        "                entities=merged_entities,\n                session_nums=session_nums,\n"
+        "            )",
+        "            first = await self._run(\n                first_pass_scan,\n"
+        "                self._con,\n"
+        '                "\\n".join([t.question for t in request.history] + [request.question]),\n'
+        "            )",
         [f"{TAN}test_followup_does_not_inherit_ancestor_session_range_or_exhaustive_scans"],
     ),
     (
