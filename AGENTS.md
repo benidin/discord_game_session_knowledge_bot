@@ -12,7 +12,7 @@ This is Ben's personal, single-user project, not a product. Don't keep project f
 
 | File | Holds | Update |
 | --- | --- | --- |
-| `STATE.md` | Where things stand now; the handoff to the next agent. Short: see End of session | End of every session. Rewrite it, don't append |
+| `STATE.md` | Where things stand now; the handoff to the next agent. Short: see End of session | When a piece of work is finished, in a commit of its own. Rewrite it, don't patch it: see End of session |
 | `TODO.md` | Open work only, grouped by phase, with stable IDs (T1, T2...) | In the same commit as the work that changes it |
 | `docs/decisions.md` | Decisions Ben accepted (D1, D2...) | When Ben decides. Supersede old entries, never delete |
 | `docs/lessons.md` | Mistakes agents made and the rule that prevents a repeat | When something went wrong that a rule would have stopped |
@@ -40,7 +40,7 @@ This file, `STATE.md` and `TODO.md` are read at the start of every session, so e
 ## Start of session
 
 1. Read this file, `STATE.md`, `TODO.md` and `docs/lessons.md`. Read `docs/decisions.md` before changing anything it covers, and a runbook, plan or `docs/architecture.md` when a rule or item here points to it for the work at hand.
-2. Run `git status`, `git branch --show-current` and `git log --oneline -10`.
+2. Run `git status`, `git branch --show-current`, `git log --oneline -10` and `git log --oneline -1 -- STATE.md`. If commits that changed other files came after the last `STATE.md` commit, `STATE.md` is behind: say so, and read `git log` from that commit on before relying on it.
 3. If there are uncommitted changes you didn't make, don't touch, stash or commit them. Ask Ben.
 
 ## Status
@@ -54,7 +54,7 @@ When Ben asks for the status ("status", "where are we", "what's next"), report o
 5. **Git:** branch, uncommitted changes, and branches not merged into `main`. Leave out push state; Ben handles the remote.
 6. **Drift:** anything in `STATE.md` or `TODO.md` that git or the files contradict, and any file over its size limit (run `just sizes`).
 
-End by asking which item to work on. "Do T14" means work on that item only, then follow End of session. If T14 is not in `TODO.md`, it is in a file under `docs/plans/`; if it belongs to a phase or milestone that hasn't started, say so before working on it.
+If Drift lists anything wrong in `STATE.md`, offer to fix it, and on Ben's yes rewrite it as End of session says. End by asking which item to work on. "Do T14" means work on that item only, then follow End of session. If T14 is not in `TODO.md`, it is in a file under `docs/plans/`; if it belongs to a phase or milestone that hasn't started, say so before working on it.
 
 ## Phases and milestones
 
@@ -77,7 +77,7 @@ Every project uses these words the same way:
 
 ## Checks
 
-- `just check` runs the format check, lint (warnings fail), type check and tests for every platform here. It must pass before every commit. `just fmt` formats.
+- `just check` runs the format check, lint (warnings fail), type check and tests for every platform here. It must pass before every commit. It prints one line per step and the test runner's summary; a step that fails prints its full output, which is also in `scratch/check-<step>.log`. `just check-verbose` prints everything. `just fmt` formats.
 - `justfile` comes from the template; don't edit it. Platform and project recipes go in `project.just`, which the project owns.
 - The pre-commit hook checks the whole working tree, not only staged files. If it fails on a file you didn't change, don't fix, stash or revert that file: stop and tell Ben.
 - Never use `--no-verify`. Never disable or weaken a lint rule, test or hook to get green. If a rule is wrong, ask Ben.
@@ -102,7 +102,7 @@ Every project uses these words the same way:
 - On a branch, leave `STATE.md` alone; rewrite it on `main` right after the merge. Two branches that both rewrite it always conflict.
 - A new `TODO.md` item added on a branch gets its ID when the branch is rebased onto `main` for the merge: if `main` has taken that number since, give yours the next free one. An ID is fixed once it is on `main`.
 - Commit without asking whenever a coherent piece of work is done and `just check` passes. Keep commits small; split unrelated changes. Report the hash.
-- Update `STATE.md`, `TODO.md` and docs in the same commit as the change they describe.
+- Update `TODO.md` and docs in the same commit as the change they describe. `STATE.md` is not part of those commits: it is rewritten once, when the piece of work is finished (End of session).
 - Merge your own branch when the work Ben asked for is done: `git rebase main`, `just check`, then in the main checkout `git merge --ff-only <branch>`, then delete the branch and its worktree. If the main checkout has uncommitted changes, or the rebase conflicts in a way you can't resolve with certainty, stop and tell Ben.
 - Commit identity: Ben's GitHub noreply address (`51834232+benidin@users.noreply.github.com`). Before the first commit, check `git config user.email`; if it shows the starcitygames address, stop and tell Ben. Remote: GitHub `benidin` only, never GitLab or anything SCG.
 - Revert with `git revert --no-commit <hash>` and then a normal `git commit` with the full message (type `revert`). A plain `git revert`, `git cherry-pick` or `git rebase` creates commits without running the hooks, so run `just check` after any of them. Merge commits keep git's own message; the hook lets them through.
@@ -133,10 +133,12 @@ Every project uses these words the same way:
 
 ## End of session
 
-Nothing tells you a session is over, so treat every turn in which you changed files as the last one. Before your final reply in that turn (on a branch, `STATE.md` waits for the merge; see Git):
+Nothing tells you a session is over, so `STATE.md` is rewritten when a piece of work is finished: the item or request is done, `just check` passes, and your next reply is the final one for it. Rewrite it too whenever Ben says "handoff", wherever the work stands. Leave it alone in the commits along the way (on a branch it waits for the merge; see Git).
 
-- Rewrite `STATE.md`: date, agent, branch, what changed, commands run and results, checks not run, blockers and open questions, next concrete step. Don't list commit hashes: a commit can't name itself, and `git log` has them.
-- Commit all finished work. `git status` is clean, or `STATE.md` explains what's left and why.
+- Rewrite all of `STATE.md`; don't patch only the lines your change touched. It holds: date, agent, branch, what changed, commands run and results, checks not run, blockers and open questions, next concrete step. Check every line you keep against `TODO.md` and git, and delete what is no longer true.
+- Open work goes in `TODO.md` with an ID, not in a list here. Don't repeat a fact another file holds: the template version is in `.copier-answers.yml`.
+- Don't list commit hashes: a commit can't name itself, and `git log` has them.
+- Commit all finished work, then `STATE.md` in a commit of its own. `git status` is clean, or `STATE.md` explains what's left and why.
 
 `STATE.md` is a handoff, not a reference. Every agent reads it at every start, so keep it under 5,000 characters. Anything that will still be true a month from now goes elsewhere, with one line in `STATE.md` pointing to it if the next agent needs it:
 

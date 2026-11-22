@@ -14,8 +14,26 @@ setup: setup-platforms
     gitleaks version
     @echo "Setup done. Now run: just check"
 
-# Everything that must pass before a commit
-check: fmt-check lint test
+# Everything that must pass before a commit. One line per step; a failing step prints its full output
+check:
+    #!/bin/sh
+    mkdir -p scratch
+    for step in fmt-check lint test; do
+        log="scratch/check-$step.log"
+        if "{{ just_executable() }}" "$step" > "$log" 2>&1; then
+            echo "ok    $step"
+            if [ "$step" = test ]; then
+                grep -E '[0-9]+ passed|Executed [0-9]+ tests?|Test run with [0-9]+ tests?|test result:|Test summary|Passed!' "$log" | grep -v 'Executed 0 tests' | tail -n 6 | sed 's/^/      /'
+            fi
+        else
+            cat "$log"
+            echo "FAIL  $step (full output above and in $log)"
+            exit 1
+        fi
+    done
+
+# The same checks with every command's full output
+check-verbose: fmt-check lint test
 
 # Fast checks the pre-commit hook runs
 pre-commit: fmt-check lint
