@@ -4,7 +4,7 @@ Rewrite this file at the end of every session. It is the handoff to the next age
 
 - **Date:** 2026-11-21
 - **Agent:** Claude Code / claude-opus-5-5
-- **Branch:** claude/adopt-template (not merged; Ben decides)
+- **Branch:** main
 
 ## Where things stand
 
@@ -16,16 +16,14 @@ Finished stage notes are in [docs/archive/](docs/archive/); the Stage 4 eval pla
 
 ## Last session
 
-- Changed: moved the project onto project-template v0.6.0 (MIGRATING.md, one commit per step). Template files and `just` recipes added; old rules kept under Project rules in `AGENTS.md`; docs moved to the template layout (`docs/decisions.md`, `docs/architecture.md`, `docs/runbooks/pi-operations.md`, finished stage notes and `PLAN.md` in `docs/archive/`); planning words changed from stages to phases; `TODO.md` items got IDs T1–T14. Code changes: `ruff format`, PT018 assert splits in tests, two unused locals renamed in `ingest/builder.py`, three `# noqa: RUF001` on intentional characters in regexes, long `scripts/redgreen.py` anchors split (values unchanged). Lint exceptions Ben approved are in D19 (N818 debt, T14).
+- Changed: moved the project onto project-template v0.6.0 (MIGRATING.md, one commit per step). Template files and `just` recipes added; old rules kept under Project rules in `AGENTS.md`; docs moved to the template layout (`docs/decisions.md`, `docs/architecture.md`, `docs/runbooks/pi-operations.md`, finished stage notes and `PLAN.md` in `docs/archive/`); planning words changed from stages to phases; `TODO.md` items got IDs T1–T14. Code changes: `ruff format`, PT018 assert splits in tests, two unused locals renamed in `ingest/builder.py`, three `# noqa: RUF001` on intentional characters in regexes, long `scripts/redgreen.py` anchors split (values unchanged). Lint exceptions Ben approved are in D19 (N818 debt, T14). Ben settled the rule conflicts in D20 (template branch names and `STATE.md`). `main` was fast-forwarded to the migration branch, so it now has Phase 4 (`stage/stage4`) and the migration; the old `stage/*` branches are kept.
 - Commands run and results: `just check` passes (format check, ruff, mypy on 52 files, pytest 230 passed); `scripts/redgreen.py --all` 236 reds, 0 problems; `just secrets` no leaks; `just sizes` all ok; hooks on via `just setup`.
 - Not run / not verified: `just audit-deps` (needs network); no live Discord, provider or Pi checks (none needed: no behavior change).
 
 ## Blockers and open questions
 
 - T13: Ben's real deployment profile (outside the repo) still needs `answer_model = "meta/muse-ember"` and the D17 token limits before live use.
-- Rule conflicts from the migration, for Ben: the branch rule in Project rules (`codex/` or `stage/` prefixes) vs the template's `<agent>/<topic>`; completed evidence kept in `STATE.md` vs the template's rewrite-only `STATE.md`.
-- Merge of `claude/adopt-template` into `main` is Ben's call. It branched from `stage/stage4`, which is 12 commits ahead of `main`.
 
 ## Next step
 
-After Ben merges the migration, Phase 5 starting with T5.
+Phase 5, starting with T5 (one-way push CLI and Pi-side activate/rollback). T13 is owed before any live use.
