@@ -6,8 +6,9 @@ description: A Raspberry Pi–friendly Python Discord bot that answers player qu
     house rules / table rulings) using transcripts and player-facing summaries produced
     by `discord_rpg_transcription` and the architecture/safety patterns established
     in `discord_rpg_rules_bot`.
-has_remote: false
+has_remote: true
 module_name: DiscordGameSessionKnowledgeBot
+muse: 'off'
 owner: personal
 platforms:
 - python

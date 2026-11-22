@@ -122,7 +122,7 @@ Every project uses these words the same way:
 
   Types: feat, fix, docs, test, refactor, perf, build, chore, revert. Subject 72 characters or fewer. Ben's own commits use `Agent: Ben`.
 - Versions use SemVer. Bump only when shipped code changed: patch for fixes, minor for features, major only when Ben says. Each bump gets a `CHANGELOG.md` entry. Tag `vX.Y.Z` when Ben calls something a release.
-- Backup: `just backup` writes a git bundle to `$PROJECT_BACKUP_DIR`. This repo has no remote, so that bundle is its only off-disk copy.
+- Backup: `just backup` writes a git bundle to `$PROJECT_BACKUP_DIR`.
 
 ## Secrets and outside systems
 
