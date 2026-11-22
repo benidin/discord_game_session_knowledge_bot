@@ -657,7 +657,7 @@ def render_answer(
     parts = [escape_mentions(str(result.get("answer", "")).strip())]
     raw_note = str(result.get("uncertainty_note", ""))
     note = re.sub(
-        r"^(\s*(?:uncertainty(?:_note)?|note)\s*[:\-–—]\s*)+",
+        r"^(\s*(?:uncertainty(?:_note)?|note)\s*[:\-–—]\s*)+",  # noqa: RUF001 - en dash is matched on purpose
         "",
         raw_note,
         flags=re.IGNORECASE,

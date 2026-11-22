@@ -570,7 +570,7 @@ def test_extractor_incremental_cache_chunking_and_gap_overlap(tmp_path: Path) ->
     assert gap_events[0].evidence_segment_ids == ("S73-T0002",)
     assert len(clean_events) >= 1
     # Prior-chunk entity (Boss Skrawng) is passed into subsequent chunks of the same session.
-    s73_chunk2_req = [r for r in client1.requests if "Chunk 2 of" in r.messages[1].content][0]
+    s73_chunk2_req = next(r for r in client1.requests if "Chunk 2 of" in r.messages[1].content)
     assert "Boss Skrawng" in s73_chunk2_req.messages[1].content
     assert "NOT the final chunk" in client1.requests[0].messages[0].content
 

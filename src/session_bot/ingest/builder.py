@@ -135,7 +135,7 @@ def build_passages(
         chunk_lines: list[str] = []
 
         while end_idx < total:
-            seq, s_us, e_us, rendered = formatted[end_idx]
+            _seq, s_us, _e_us, rendered = formatted[end_idx]
             if end_idx > idx and s_us > win_end_limit:
                 break
             added_len = len(rendered) + (1 if chunk_lines else 0)

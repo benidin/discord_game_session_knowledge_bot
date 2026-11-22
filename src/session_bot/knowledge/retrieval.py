@@ -1411,7 +1411,7 @@ _STOPWORDS: frozenset[str] = frozenset(
 )
 
 _SESSION_RANGE_RE = re.compile(
-    r"\bsessions?\s*#?\s*(\d{1,3})\s*(?:-|–|—|to|through|thru)\s*#?\s*(\d{1,3})\b",
+    r"\bsessions?\s*#?\s*(\d{1,3})\s*(?:-|–|—|to|through|thru)\s*#?\s*(\d{1,3})\b",  # noqa: RUF001 - en dash range is matched on purpose
     re.IGNORECASE,
 )
 _SESSION_BETWEEN_RE = re.compile(
@@ -1498,7 +1498,7 @@ def _phrase_pattern(phrase: str) -> re.Pattern[str]:
     parts = [re.escape(part) for part in phrase.split()]
     body = r"\s+".join(parts)
     plural = "(?:s|es)?" if len(phrase) >= 4 and not phrase.lower().endswith("s") else ""
-    return re.compile(rf"(?<!\w){body}{plural}(?:'s|’s)?(?!\w)", re.IGNORECASE)
+    return re.compile(rf"(?<!\w){body}{plural}(?:'s|’s)?(?!\w)", re.IGNORECASE)  # noqa: RUF001 - curly apostrophe is matched on purpose
 
 
 def _fetch_entities_by_ids(con: sqlite3.Connection, entity_ids: Sequence[str]) -> list[EntityHit]:
