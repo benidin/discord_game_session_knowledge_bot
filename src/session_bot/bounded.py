@@ -25,6 +25,9 @@ from session_bot.providers.openrouter import (
 from session_bot.state import StateRunner
 
 __all__ = [
+    "RATE_LIMIT_WAIT_DEFAULT",
+    "RATE_LIMIT_WAIT_MAX",
+    "TOOL_OVERHEAD_TOKENS",
     "BoundedCaller",
     "ChatMessage",
     "CompletionClient",
@@ -32,9 +35,6 @@ __all__ = [
     "CompletionResponse",
     "PaidWorkDisabled",
     "ProviderError",
-    "RATE_LIMIT_WAIT_DEFAULT",
-    "RATE_LIMIT_WAIT_MAX",
-    "TOOL_OVERHEAD_TOKENS",
     "ToolCall",
     "WorkLimitExceeded",
     "estimate_input_tokens",

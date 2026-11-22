@@ -22,9 +22,7 @@ def _text(question: str) -> str:
         # Exercises splitting and replies to later parts of a split answer.
         paragraphs = [f"Paragraph {n}. " + "Test filler text. " * 25 for n in range(1, 11)]
         return "Stage 3 long test answer.\n\n" + "\n\n".join(paragraphs)
-    preview = discord.utils.escape_mentions(
-        discord.utils.escape_markdown(question[:PREVIEW_CHARS])
-    )
+    preview = discord.utils.escape_mentions(discord.utils.escape_markdown(question[:PREVIEW_CHARS]))
     more = "…" if len(question) > PREVIEW_CHARS else ""
     return (
         f'Stage 3 test mode. Received {len(question)} characters: "{preview}{more}". '

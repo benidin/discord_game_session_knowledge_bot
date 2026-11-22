@@ -1048,9 +1048,7 @@ def _populate(
                     active_house_rules.pop(event_id, None)
 
             item_eids = [
-                eid
-                for eid in linked_eids
-                if eid in entities_map and entities_map[eid][0] == "item"
+                eid for eid in linked_eids if eid in entities_map and entities_map[eid][0] == "item"
             ]
             item_key = item_eids[0] if item_eids else event_id
             if status in ("confirmed", "superseded", "rejected") or ev.quest_effect in (

@@ -238,8 +238,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         CLI,
-        'p_build.set_defaults(func=_cmd_build)',
-        'p_build.set_defaults(func=lambda _a: 1)',
+        "p_build.set_defaults(func=_cmd_build)",
+        "p_build.set_defaults(func=lambda _a: 1)",
         [f"{TB}test_cli_build_inspect_search_context_end_to_end"],
     ),
     (
@@ -299,7 +299,7 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     (
         OR,
         'text=text,\n        input_tokens=_int_count("prompt_tokens"),',
-        'text=text,\n        input_tokens=None,',
+        "text=text,\n        input_tokens=None,",
         [f"{TOR}test_openrouter_provider_parses_usage_and_never_logs_bodies"],
     ),
     (
@@ -341,8 +341,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         EXT,
-        "if s_str not in seg_map:\n                raise ExtractionValidationError(\n                    f\"events[{idx}] cites unknown segment_id {s_str!r}\"",
-        "if False:\n                raise ExtractionValidationError(\n                    f\"events[{idx}] cites unknown segment_id {s_str!r}\"",
+        'if s_str not in seg_map:\n                raise ExtractionValidationError(\n                    f"events[{idx}] cites unknown segment_id {s_str!r}"',
+        'if False:\n                raise ExtractionValidationError(\n                    f"events[{idx}] cites unknown segment_id {s_str!r}"',
         [f"{TE}test_extractor_rejects_unknown_segment_ids_and_supports_single_repair"],
     ),
     (
@@ -510,7 +510,7 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     (
         CFG,
         '    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n        if value == "omit":\n            return None',
-        '    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n        if False:\n            return None',
+        "    def temperature(self, key: str) -> float | None:\n        value = self._take(key)\n        if False:\n            return None",
         [f"{TPC}test_temperature_can_be_left_out_per_model"],
     ),
     (
@@ -649,8 +649,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         BND,
-        "        if attempt_id is None:\n            raise WorkLimitExceeded(\"paid call limit reached for this request\")",
-        "        if attempt_id == -1:\n            raise WorkLimitExceeded(\"paid call limit reached for this request\")",
+        '        if attempt_id is None:\n            raise WorkLimitExceeded("paid call limit reached for this request")',
+        '        if attempt_id == -1:\n            raise WorkLimitExceeded("paid call limit reached for this request")',
         [f"{TB_T}test_call_limit_cannot_be_exceeded"],
     ),
     (
@@ -943,7 +943,7 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         ADMN,
-        "        if not args.yes:\n            print(\"Re-run with --yes to delete it.\")\n            return 1",
+        '        if not args.yes:\n            print("Re-run with --yes to delete it.")\n            return 1',
         "        if False:\n            return 1",
         [f"{TAD_T}test_forget_needs_confirmation_and_deletes_only_that_conversation"],
     ),
@@ -998,7 +998,7 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     (
         ST,
         '                "DELETE FROM conversations WHERE expires_at <= ?",',
-        '                "DELETE FROM conversations WHERE expires_at < \'\'",',
+        "                \"DELETE FROM conversations WHERE expires_at < ''\",",
         [f"{TS_T}test_linked_audit_and_reports_share_rolling_conversation_retention"],
     ),
     (
@@ -1030,8 +1030,8 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ),
     (
         RET,
-        '        "AND LOWER(ts.speaker_label) LIKE \'%\' || LOWER(?) || \'%\' ESCAPE \'\\\\\'"',
-        '        "AND (1 = 1 OR LOWER(ts.speaker_label) LIKE \'%\' || LOWER(?) || \'%\' ESCAPE \'\\\\\')"',
+        "        \"AND LOWER(ts.speaker_label) LIKE '%' || LOWER(?) || '%' ESCAPE '\\\\'\"",
+        "        \"AND (1 = 1 OR LOWER(ts.speaker_label) LIKE '%' || LOWER(?) || '%' ESCAPE '\\\\')\"",
         [f"{TS4R}test_search_summaries_range_and_search_transcript_speaker_filter"],
     ),
     (

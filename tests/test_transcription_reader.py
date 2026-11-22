@@ -336,8 +336,7 @@ def test_session_number_detector_matches_digits_words_and_20_min_window() -> Non
         return TranscriptLine("recorder", seq, start_us, start_us + 1000, "p1", "Alex", text)
 
     assert (
-        detect_session_number([_line(5_000_000, "Welcome to session number seventy-three!")])
-        == 73
+        detect_session_number([_line(5_000_000, "Welcome to session number seventy-three!")]) == 73
     )
     assert detect_session_number([_line(5_000_000, "This is session fifteen one shot.")]) == 15
     assert detect_session_number([_line(21 * 60 * 1_000_000, "Wait, session 99?")]) is None
@@ -586,9 +585,7 @@ def test_iso8601_fractional_seconds_timestamp_sorting(tmp_path: Path) -> None:
             "protocolVersion": 1,
             "sessionId": "session-iso",
             "startedAtUtc": "2026-09-24T00:00:00Z",
-            "participants": [
-                {"participantId": "p1", "discordUserId": "1", "displayName": "Alex"}
-            ],
+            "participants": [{"participantId": "p1", "discordUserId": "1", "displayName": "Alex"}],
             "chunks": [],
             "events": [],
         },

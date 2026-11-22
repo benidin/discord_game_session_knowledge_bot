@@ -20,9 +20,7 @@ def write_profile(tmp_path: Path, state_path: Path) -> Path:
     return path
 
 
-def test_validate_reports_valid_profile_without_state_db(
-    tmp_path: Path, capsys: object
-) -> None:
+def test_validate_reports_valid_profile_without_state_db(tmp_path: Path, capsys: object) -> None:
     profile = write_profile(tmp_path, tmp_path / "missing.sqlite3")
     assert main(["--profile", str(profile), "validate"]) == 0
 

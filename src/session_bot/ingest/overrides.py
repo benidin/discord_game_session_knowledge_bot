@@ -362,9 +362,7 @@ def load_campaign_config(path: Path) -> CampaignConfig:
         max_output_tokens = ext_tbl.positive_int("max_output_tokens", required=False) or 8192
         max_chunk_chars = ext_tbl.positive_int("max_chunk_chars", required=False) or 40_000
         if max_chunk_chars < 4000:
-            raise CampaignConfigError(
-                f"{ext_tbl._where}.max_chunk_chars must be >= 4000"
-            )
+            raise CampaignConfigError(f"{ext_tbl._where}.max_chunk_chars must be >= 4000")
         max_chunks = ext_tbl.positive_int("max_chunks_per_session", required=False) or 8
         ext_tbl.ensure_consumed()
         extraction = ExtractionConfig(

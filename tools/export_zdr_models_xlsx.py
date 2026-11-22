@@ -122,7 +122,7 @@ def write_xlsx(rows: list[list[object]], out_path: Path) -> None:
         '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
         "</sheetView></sheetViews>"
         f"<cols>{cols_xml}</cols>"
-        f'<sheetData>{"".join(sheet_rows)}</sheetData>'
+        f"<sheetData>{''.join(sheet_rows)}</sheetData>"
         f'<autoFilter ref="A1:{last_col}{last_row}"/>'
         "</worksheet>"
     )

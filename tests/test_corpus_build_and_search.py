@@ -282,9 +282,7 @@ def test_build_refuses_to_overwrite_existing_output_unless_explicit(tmp_path: Pa
     "mode",
     ["tamper_db", "gm_manifest", "wrong_campaign", "wrong_sha", "gm_row"],
 )
-def test_open_corpus_fails_closed_on_tamper_or_policy_violation(
-    tmp_path: Path, mode: str
-) -> None:
+def test_open_corpus_fails_closed_on_tamper_or_policy_violation(tmp_path: Path, mode: str) -> None:
     capture_root = tmp_path / "captures"
     _make_session(
         capture_root,
@@ -742,12 +740,8 @@ def test_retrieval_edge_cases_limits_obs_warnings_and_negative_cli_ts(tmp_path: 
         con.close()
 
     assert cli_main(["search", "--corpus", str(out_db), "--limit", "0", "alpha"]) == 2
-    assert (
-        cli_main(["context", "--corpus", str(out_db), "--session", "1", "--at=-1:00"]) == 2
-    )
-    assert (
-        cli_main(["context", "--corpus", str(out_db), "--session", "1", "--at", "00:-5"]) == 2
-    )
+    assert cli_main(["context", "--corpus", str(out_db), "--session", "1", "--at=-1:00"]) == 2
+    assert cli_main(["context", "--corpus", str(out_db), "--session", "1", "--at", "00:-5"]) == 2
 
 
 def test_build_corpus_is_byte_for_byte_deterministic(tmp_path: Path) -> None:

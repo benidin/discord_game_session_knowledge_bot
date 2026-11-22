@@ -276,12 +276,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
             session_to=args.session,
             limit=args.limit,
         )
-        summaries = search_summaries(
-            con, args.query, session_num=args.session, limit=args.limit
-        )
-        passages = search_transcript(
-            con, args.query, session_num=args.session, limit=args.limit
-        )
+        summaries = search_summaries(con, args.query, session_num=args.session, limit=args.limit)
+        passages = search_transcript(con, args.query, session_num=args.session, limit=args.limit)
     finally:
         con.close()
 
@@ -306,10 +302,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         for sh in summaries:
             slabel = f"Session {sh.session_num}" if sh.session_num is not None else sh.session_id
             snippet = " ".join(sh.body.split())[:220]
-            print(
-                f"  - [{sh.section_id}] {slabel} ({sh.style_id}) "
-                f"## {sh.heading}: {snippet}"
-            )
+            print(f"  - [{sh.section_id}] {slabel} ({sh.style_id}) ## {sh.heading}: {snippet}")
     if passages:
         print("\nTranscript passages:")
         for ph in passages:

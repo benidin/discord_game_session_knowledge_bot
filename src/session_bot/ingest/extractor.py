@@ -377,11 +377,7 @@ def load_campaign_names(capture_root: Path) -> CampaignNamesGuide | None:
     if not isinstance(raw, dict):
         raise ExtractionError(f"{names_path} must be a JSON object")
     source = raw.get("source")
-    adventure = (
-        str(source.get("adventure") or "").strip()
-        if isinstance(source, dict)
-        else ""
-    )
+    adventure = str(source.get("adventure") or "").strip() if isinstance(source, dict) else ""
     raw_groups = raw.get("groups")
     if not isinstance(raw_groups, list):
         raise ExtractionError(f"{names_path} groups must be a list")
@@ -397,13 +393,9 @@ def load_campaign_names(capture_root: Path) -> CampaignNamesGuide | None:
         raw_names = grp.get("names")
         if not isinstance(raw_names, list):
             raise ExtractionError(f"{names_path} groups[{idx}].names must be a list")
-        names = tuple(
-            n.strip() for n in raw_names if isinstance(n, str) and n.strip()
-        )
+        names = tuple(n.strip() for n in raw_names if isinstance(n, str) and n.strip())
         if names:
-            groups.append(
-                CampaignNameGroup(id=gid, label=label, chapter=chapter, names=names)
-            )
+            groups.append(CampaignNameGroup(id=gid, label=label, chapter=chapter, names=names))
     if not groups:
         return None
     return CampaignNamesGuide(adventure=adventure or "Campaign", groups=tuple(groups))
@@ -422,8 +414,10 @@ def detect_opening_level(lines: Sequence[TranscriptLine]) -> int | None:
             for pat in patterns:
                 for m in pat.finditer(line.text):
                     tok = m.group(1).lower()
-                    val = int(tok) if tok.isdigit() else (
-                        _NUMBER_WORDS.index(tok) + 1 if tok in _NUMBER_WORDS else 0
+                    val = (
+                        int(tok)
+                        if tok.isdigit()
+                        else (_NUMBER_WORDS.index(tok) + 1 if tok in _NUMBER_WORDS else 0)
                     )
                     if val > 0:
                         matches.append((m.start(), val))
@@ -450,9 +444,7 @@ def format_campaign_names_aid(
     note: str
     if detected is not None and detected in chapters:
         chosen = [
-            chapters[lvl]
-            for lvl in (detected, detected - 1, detected + 1)
-            if lvl in chapters
+            chapters[lvl] for lvl in (detected, detected - 1, detected + 1) if lvl in chapters
         ]
         chosen.extend(g for g in guide.groups if g.chapter is None)
         note = (
@@ -682,9 +674,7 @@ def _validate_and_build_chunk(
 
         raw_ev_ids = item.get("evidence_segment_ids")
         if not isinstance(raw_ev_ids, list):
-            raise ExtractionValidationError(
-                f"entities[{idx}].evidence_segment_ids must be a list"
-            )
+            raise ExtractionValidationError(f"entities[{idx}].evidence_segment_ids must be a list")
         ev_ids: list[str] = []
         for sid in raw_ev_ids:
             s_str = str(sid).strip()
@@ -790,9 +780,7 @@ def _validate_and_build_chunk(
             raise ExtractionValidationError(f"events[{idx}].summary must be non-empty")
         confidence = str(item.get("confidence") or "").strip()
         if confidence not in VALID_CONFIDENCE_LEVELS:
-            raise ExtractionValidationError(
-                f"events[{idx}].confidence {confidence!r} is invalid"
-            )
+            raise ExtractionValidationError(f"events[{idx}].confidence {confidence!r} is invalid")
         raw_refs = item.get("entity_refs")
         if not isinstance(raw_refs, list):
             raise ExtractionValidationError(f"events[{idx}].entity_refs must be a list")
@@ -815,9 +803,7 @@ def _validate_and_build_chunk(
         for sid in raw_ev_ids:
             s_str = str(sid).strip()
             if s_str not in seg_map:
-                raise ExtractionValidationError(
-                    f"events[{idx}] cites unknown segment_id {s_str!r}"
-                )
+                raise ExtractionValidationError(f"events[{idx}] cites unknown segment_id {s_str!r}")
             ev_ids.append(s_str)
         deduped_ev = _dedupe_strs(ev_ids)
         cited_segs = [seg_map[sid] for sid in deduped_ev]
@@ -877,9 +863,7 @@ def _validate_and_build_chunk(
                     f"review_flags[{idx}] cites unknown segment_id {s_str!r}"
                 )
             f_sids.append(s_str)
-        flags.append(
-            ReviewFlag(kind=fkind, detail=detail, segment_ids=_dedupe_strs(f_sids))
-        )
+        flags.append(ReviewFlag(kind=fkind, detail=detail, segment_ids=_dedupe_strs(f_sids)))
 
     return (
         stopping_point,
@@ -901,13 +885,9 @@ def validate_session_extraction(
 ) -> None:
     """Validate an already-constructed SessionExtraction deterministically."""
     if ext.schema_version != SCHEMA_VERSION:
-        raise ExtractionValidationError(
-            f"unsupported sidecar schema_version {ext.schema_version}"
-        )
+        raise ExtractionValidationError(f"unsupported sidecar schema_version {ext.schema_version}")
     if ext.extractor_version != EXTRACTOR_VERSION:
-        raise ExtractionValidationError(
-            f"unsupported extractor_version {ext.extractor_version}"
-        )
+        raise ExtractionValidationError(f"unsupported extractor_version {ext.extractor_version}")
     entity_ids: set[str] = set()
     for ent in ext.entities:
         if not ent.local_id or ent.local_id in entity_ids:
@@ -944,9 +924,7 @@ def validate_session_extraction(
             segment_map is not None
             and segment_map[sc.end_segment_id].seq < segment_map[sc.start_segment_id].seq
         ):
-            raise ExtractionValidationError(
-                f"scene {sc.seq} end precedes start segment"
-            )
+            raise ExtractionValidationError(f"scene {sc.seq} end precedes start segment")
         scene_seqs.add(sc.seq)
 
     event_seqs: set[int] = set()
@@ -975,14 +953,10 @@ def validate_session_extraction(
             )
         for sid in ev.evidence_segment_ids:
             if sid not in valid_segment_ids:
-                raise ExtractionValidationError(
-                    f"event {ev.seq} cites unknown segment_id {sid!r}"
-                )
+                raise ExtractionValidationError(f"event {ev.seq} cites unknown segment_id {sid!r}")
         for ref in ev.entity_refs:
             if ref not in entity_ids:
-                raise ExtractionValidationError(
-                    f"event {ev.seq} references unknown entity {ref!r}"
-                )
+                raise ExtractionValidationError(f"event {ev.seq} references unknown entity {ref!r}")
             referenced.add(ref)
         if segment_map is not None and warnings:
             kinds = {segment_map[sid].source_kind for sid in ev.evidence_segment_ids}
@@ -1008,9 +982,7 @@ def validate_session_extraction(
             raise ExtractionValidationError(f"invalid review flag kind {flag.kind!r}")
         for sid in flag.segment_ids:
             if sid not in valid_segment_ids:
-                raise ExtractionValidationError(
-                    f"review flag cites unknown segment_id {sid!r}"
-                )
+                raise ExtractionValidationError(f"review flag cites unknown segment_id {sid!r}")
 
 
 def sidecar_to_dict(ext: SessionExtraction) -> dict[str, Any]:
@@ -1038,9 +1010,7 @@ def sidecar_to_dict(ext: SessionExtraction) -> dict[str, Any]:
                 "kind": e.kind,
                 "canonical_name": e.canonical_name,
                 "short_description": e.short_description,
-                "aliases": [
-                    {"alias": a.alias, "alias_kind": a.alias_kind} for a in e.aliases
-                ],
+                "aliases": [{"alias": a.alias, "alias_kind": a.alias_kind} for a in e.aliases],
                 "evidence_segment_ids": list(e.evidence_segment_ids),
                 "uncertain": e.uncertain,
             }
@@ -1302,9 +1272,7 @@ def _merge_chunk_results(
             kind=str(v["kind"]),
             canonical_name=str(v["canonical_name"]),
             short_description=str(v["short_description"]),
-            aliases=tuple(
-                ExtractedAlias(alias=a, alias_kind=k) for a, k in sorted(v["aliases"])
-            ),
+            aliases=tuple(ExtractedAlias(alias=a, alias_kind=k) for a, k in sorted(v["aliases"])),
             evidence_segment_ids=_dedupe_strs(v["evidence"]),
             uncertain=bool(v["uncertain"]),
         )
@@ -1455,8 +1423,8 @@ def _build_extraction_messages(
         "8. This is the final chunk of the session: record the end-of-session `stopping_point` "
         "and `immediate_objective`."
         if is_final_chunk
-        else "8. This is NOT the final chunk of the session: leave `stopping_point` empty (\"\") "
-        "and do NOT emit `category = \"stopping_point\"` events at the chunk boundary."
+        else '8. This is NOT the final chunk of the session: leave `stopping_point` empty ("") '
+        'and do NOT emit `category = "stopping_point"` events at the chunk boundary.'
     )
 
     system_prompt = (
@@ -1474,7 +1442,7 @@ def _build_extraction_messages(
         "   - `superseded`: older fact/ruling explicitly replaced later in the session.\n"
         "   - `uncertain`: audio, numbers, names, or outcome are unclear.\n"
         "3. Extract house rules and ad-hoc table rulings made during play with "
-        "`category = \"table_ruling\"` and link a `rule_topic` entity when helpful.\n"
+        '`category = "table_ruling"` and link a `rule_topic` entity when helpful.\n'
         "4. Record ASR mishearings as `asr_variant` aliases on the canonical entity.\n"
         "5. For `quest_update` or `promise_deal`, set `quest_effect` to `opened`, `updated`, "
         "`completed`, or `failed` (otherwise `none`).\n"
@@ -1492,11 +1460,7 @@ def _build_extraction_messages(
     if prior_entities:
         prior_lines = [
             f"- {e.kind}: {e.canonical_name}"
-            + (
-                f" (aliases: {', '.join(a.alias for a in e.aliases)})"
-                if e.aliases
-                else ""
-            )
+            + (f" (aliases: {', '.join(a.alias for a in e.aliases)})" if e.aliases else "")
             for e in prior_entities
         ]
         user_parts.append(
@@ -1684,9 +1648,7 @@ async def extract_session(
                 model_id=resolved_model,
                 campaign_id=config.campaign_id,
             ):
-                seg_by_suffix = {
-                    s.segment_id.rsplit("-", 1)[-1]: s.segment_id for s in segments
-                }
+                seg_by_suffix = {s.segment_id.rsplit("-", 1)[-1]: s.segment_id for s in segments}
                 remapped, changed = _remap_sidecar_prefix(
                     cached,
                     session_num=session.session_num,

@@ -929,9 +929,7 @@ class SessionAnswerEngine:
     def _conversation(self, request: AnswerRequest) -> str:
         if not request.history:
             return f"QUESTION: {request.question}"
-        lines = [
-            "CONVERSATION (context only; earlier bot answers are not campaign evidence):"
-        ]
+        lines = ["CONVERSATION (context only; earlier bot answers are not campaign evidence):"]
         for turn in request.history:
             lines.append(f"User: {turn.question}")
             lines.append(f"Bot: {turn.answer[:PRIOR_ANSWER_CHARS]}")
@@ -962,9 +960,7 @@ class SessionAnswerEngine:
                 + ", ".join(f"{e.canonical_name} ({e.entity_id})" for e in first.entities)
             )
         if first.session_nums:
-            hints.append(
-                "Mentioned session(s): " + ", ".join(str(n) for n in first.session_nums)
-            )
+            hints.append("Mentioned session(s): " + ", ".join(str(n) for n in first.session_nums))
         if first.exhaustive_scans:
             hints.append(
                 "Pre-run exhaustive scans:\n"

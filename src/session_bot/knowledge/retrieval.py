@@ -1600,9 +1600,7 @@ def _format_scan_note(
     unnumbered_count: int = 0,
 ) -> str:
     if min_num is not None and max_num is not None:
-        scope = (
-            f"Session {min_num}" if min_num == max_num else f"Sessions {min_num}-{max_num}"
-        )
+        scope = f"Session {min_num}" if min_num == max_num else f"Sessions {min_num}-{max_num}"
         if unnumbered_count > 0:
             scope = f"{scope} + {unnumbered_count} unnumbered"
     else:
@@ -1627,12 +1625,8 @@ def first_pass_scan(con: sqlite3.Connection, text: str) -> FirstPassResult:
 
     with time_budget(con, DEFAULT_QUERY_BUDGET_SECONDS):
         # 1. Spot canonical entity names & aliases as phrase spans in the question.
-        ent_names = con.execute(
-            "SELECT entity_id, canonical_name FROM entities"
-        ).fetchall()
-        alias_names = con.execute(
-            "SELECT entity_id, alias FROM entity_aliases"
-        ).fetchall()
+        ent_names = con.execute("SELECT entity_id, canonical_name FROM entities").fetchall()
+        alias_names = con.execute("SELECT entity_id, alias FROM entity_aliases").fetchall()
         phrases: list[tuple[str, str]] = []
         for row in ent_names:
             name = " ".join(str(row["canonical_name"]).split())

@@ -188,9 +188,7 @@ class RateLimitedProvider:
         pytest.param(
             2, 90, 2, [("answer", "failed"), ("answer", "failed")], False, id="not-retried-twice"
         ),
-        pytest.param(
-            1, 14, 1, [("answer", "failed")], False, id="no-retry-near-deadline"
-        ),
+        pytest.param(1, 14, 1, [("answer", "failed")], False, id="no-retry-near-deadline"),
     ],
 )
 def test_rate_limited_call_gets_one_bounded_retry(

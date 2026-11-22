@@ -1,7 +1,7 @@
 """Run one campaign session-knowledge bot service.
 
-    uv run python -m session_bot --profile PATH                  # real answers (Stage 4+)
-    uv run python -m session_bot --profile PATH --test-answers   # Stage 3 dry-run, no AI/corpus
+uv run python -m session_bot --profile PATH                  # real answers (Stage 4+)
+uv run python -m session_bot --profile PATH --test-answers   # Stage 3 dry-run, no AI/corpus
 """
 
 from __future__ import annotations

@@ -103,8 +103,7 @@ def open_corpus(
     try:
         con.execute(f"PRAGMA cache_size = {CACHE_SIZE_PRAGMA_KB}")
         meta = {
-            str(row[0]): str(row[1])
-            for row in con.execute("SELECT key, value FROM corpus_meta")
+            str(row[0]): str(row[1]) for row in con.execute("SELECT key, value FROM corpus_meta")
         }
 
         if meta.get("schema_version") != str(SCHEMA_VERSION):
@@ -150,9 +149,7 @@ def open_corpus(
         }
         for style in present_styles:
             if style.lower() in DISALLOWED_PLAYER_STYLES or style not in effective_allowed:
-                raise CorpusError(
-                    f"{path.name} contains disallowed summary style {style!r}"
-                )
+                raise CorpusError(f"{path.name} contains disallowed summary style {style!r}")
 
         # Verify SQLite FTS5 trigram + porter indexes are functional at open time.
         con.execute(

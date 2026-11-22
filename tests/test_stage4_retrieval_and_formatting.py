@@ -137,9 +137,7 @@ def _build_three_session_corpus(tmp_path: Path) -> tuple[sqlite3.Connection, Cor
             (4_000_000, 8_000_000, "p2", "We agreed flanking uses the standard +2 bonus."),
         ],
         summary_md="# Tavern Prep\nAgreed on flanking house rule +2.",
-        warnings=[
-            {"type": "warning", "detail": "Audio glitch at 00:00:05", "startUs": 4_000_000}
-        ],
+        warnings=[{"type": "warning", "detail": "Audio glitch at 00:00:05", "startUs": 4_000_000}],
     )
     _make_session(
         capture_root,
@@ -550,8 +548,7 @@ def test_unnumbered_session_included_in_scan_coverage_note(tmp_path: Path) -> No
 
 def test_formatting_neutralizes_mentions_and_formats_trusted_sources() -> None:
     assert (
-        escape_mentions("@everyone <@12345> @here")
-        == "@\u200beveryone <@\u200b12345> @\u200bhere"
+        escape_mentions("@everyone <@12345> @here") == "@\u200beveryone <@\u200b12345> @\u200bhere"
     )
     assert (
         recap_jump_url(222222222222222222, "333333333333333333", "777777777777777777")

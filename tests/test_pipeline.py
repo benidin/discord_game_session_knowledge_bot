@@ -417,9 +417,7 @@ def test_audit_records_answers_and_refusals_with_their_reasons(tmp_path: Path) -
         h = await build(tmp_path / "s.db", answerer=scripted)
         await h.pipeline.handle(make_message())
         h.clock.advance(30)
-        await h.pipeline.handle(
-            make_message(f"<@{BOT_ID}> write a poem", created_at=h.clock.now())
-        )
+        await h.pipeline.handle(make_message(f"<@{BOT_ID}> write a poem", created_at=h.clock.now()))
         rows = await audit_rows(h)
         await h.state.close()
         return list(rows)
@@ -513,9 +511,7 @@ def test_stage3_testmode_answers_echo_and_support_long_splits_without_ai(tmp_pat
         h = await build(tmp_path / "s.db", paid_enabled=False, answerer=stage3_answerer)
         await h.pipeline.handle(make_message(f"<@{BOT_ID}> Hello @everyone!"))
         h.clock.advance(20)
-        await h.pipeline.handle(
-            make_message(f"<@{BOT_ID}> long test", created_at=h.clock.now())
-        )
+        await h.pipeline.handle(make_message(f"<@{BOT_ID}> long test", created_at=h.clock.now()))
         assert h.provider.calls == []
         await h.state.close()
         return h.sender.texts

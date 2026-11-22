@@ -227,9 +227,7 @@ def _parse_events_jsonl(
         try:
             ev = json.loads(stripped)
         except json.JSONDecodeError as exc:
-            raise IngestError(
-                f"malformed JSONL in {events_path} line {line_no}: {exc}"
-            ) from None
+            raise IngestError(f"malformed JSONL in {events_path} line {line_no}: {exc}") from None
         if not isinstance(ev, dict):
             raise IngestError(f"expected JSON object in {events_path} line {line_no}")
 
@@ -376,14 +374,17 @@ def _read_source_transcript(
     source_kind: str,
     allow_partial: bool,
     override_speaker_label: str | None = None,
-) -> tuple[
-    dict[str, Any],
-    list[ParticipantInfo],
-    list[TranscriptLine],
-    list[SourceWarning],
-    bool,
-    list[Path],
-] | None:
+) -> (
+    tuple[
+        dict[str, Any],
+        list[ParticipantInfo],
+        list[TranscriptLine],
+        list[SourceWarning],
+        bool,
+        list[Path],
+    ]
+    | None
+):
     """Read manifest + transcription files from a session or OBS directory."""
     manifest_path = source_dir / "manifest.json"
     report_path = source_dir / "transcription" / "report.json"

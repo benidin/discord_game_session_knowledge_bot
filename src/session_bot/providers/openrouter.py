@@ -201,9 +201,7 @@ def parse_completion(data: Any) -> CompletionResponse:
         input_tokens=_int_count("prompt_tokens"),
         output_tokens=_int_count("completion_tokens"),
         cost_usd=(
-            float(cost)
-            if isinstance(cost, int | float) and not isinstance(cost, bool)
-            else None
+            float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else None
         ),
         provider_request_id=req_id if isinstance(req_id, str) else None,
         tool_calls=tuple(calls),

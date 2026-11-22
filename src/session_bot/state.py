@@ -421,8 +421,7 @@ class StateStore:
                     (expiry, turn.conversation_id),
                 )
                 self._conn.execute(
-                    "UPDATE reports SET expires_at = MAX(expires_at, ?)"
-                    " WHERE conversation_id = ?",
+                    "UPDATE reports SET expires_at = MAX(expires_at, ?) WHERE conversation_id = ?",
                     (expiry, turn.conversation_id),
                 )
 

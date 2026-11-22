@@ -246,9 +246,7 @@ class Pipeline:
         history: tuple[PriorTurn, ...] = ()
         if parent is not None:
             branch_end = parent
-            history = tuple(
-                await s.state.call(lambda st: st.branch(branch_end, MAX_RECENT_TURNS))
-            )
+            history = tuple(await s.state.call(lambda st: st.branch(branch_end, MAX_RECENT_TURNS)))
 
         caller = BoundedCaller(
             provider=s.provider,
@@ -274,9 +272,7 @@ class Pipeline:
                 self._paid_blocked = True
                 log.warning("OpenRouter refused the key; answering paused for this profile")
             await self._set_status(invocation_id, "failed")
-            await self._audit(
-                message, invocation_id, question, "failed", f"provider-error:{exc}"
-            )
+            await self._audit(message, invocation_id, question, "failed", f"provider-error:{exc}")
             await self._reply(message, ALLOWANCE_REPLY if exc.billing_refused else FAILED_REPLY)
             return
         except (WorkLimitExceeded, TimeoutError) as exc:
