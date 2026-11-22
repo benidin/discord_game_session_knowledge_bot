@@ -123,7 +123,8 @@ def test_answer_is_posted_and_a_mentioned_reply_continues_the_conversation(
         )
         await h.pipeline.handle(follow_up)
         summary = await h.state.call(lambda s: s.conversation_for_message(follow_up.message_id))
-        assert summary is not None and summary.turn_count == 2
+        assert summary is not None
+        assert summary.turn_count == 2
         await h.state.close()
 
     asyncio.run(scenario())
@@ -164,7 +165,8 @@ def test_stale_event_is_ignored(tmp_path: Path) -> None:
         clock.advance(121)
         h = await build(tmp_path / "s.db", clock=clock)
         await h.pipeline.handle(make_message())
-        assert h.provider.calls == [] and h.sender.sent == []
+        assert h.provider.calls == []
+        assert h.sender.sent == []
         await h.state.close()
 
     asyncio.run(scenario())
@@ -270,8 +272,10 @@ def test_usage_command_needs_no_model_and_works_while_paused(tmp_path: Path) -> 
         h = await build(tmp_path / "s.db", paid_enabled=False, usage=usage)
         await h.pipeline.handle(make_message(f"<@{BOT_ID}> usage"))
         await h.pipeline.handle(make_message(f"<@{BOT_ID}> usage"))
-        assert h.provider.calls == [] and usage.lookups == 1
-        assert len(h.sender.texts) == 1 and "Remaining on this key: $3.00" in h.sender.texts[0]
+        assert h.provider.calls == []
+        assert usage.lookups == 1
+        assert len(h.sender.texts) == 1
+        assert "Remaining on this key: $3.00" in h.sender.texts[0]
         await h.state.close()
 
     asyncio.run(scenario())
@@ -311,7 +315,8 @@ def test_refused_key_pauses_answering_until_usage_shows_allowance(tmp_path: Path
         await h.pipeline.handle(make_message(f"<@{BOT_ID}> usage", created_at=h.clock.now()))
         h.clock.advance(61)
         await h.pipeline.handle(make_message(created_at=h.clock.now()))
-        assert len(attempts) == 2 and h.sender.texts[-1] == "fine"
+        assert len(attempts) == 2
+        assert h.sender.texts[-1] == "fine"
         await h.state.close()
 
     asyncio.run(scenario())
@@ -517,5 +522,7 @@ def test_stage3_testmode_answers_echo_and_support_long_splits_without_ai(tmp_pat
         return h.sender.texts
 
     short, long_reply = asyncio.run(scenario())
-    assert "Stage 3 test mode." in short and "@\u200beveryone" in short
-    assert len(long_reply) > 2000 and long_reply.startswith("Stage 3 long test answer.")
+    assert "Stage 3 test mode." in short
+    assert "@\u200beveryone" in short
+    assert len(long_reply) > 2000
+    assert long_reply.startswith("Stage 3 long test answer.")

@@ -43,7 +43,10 @@ def test_client_keeps_no_message_or_member_cache_and_never_pings(tmp_path: Path)
     assert client._connection.member_cache_flags.value == 0
     mentions = client.allowed_mentions
     assert mentions is not None
-    assert not (mentions.everyone or mentions.users or mentions.roles or mentions.replied_user)
+    assert not (mentions.everyone)
+    assert not (mentions.users)
+    assert not (mentions.roles)
+    assert not (mentions.replied_user)
 
 
 FORBIDDEN = [
@@ -98,8 +101,10 @@ def test_only_same_channel_replies_carry_a_reference() -> None:
         type=discord.MessageType.reply,
         reference=reference(discord.MessageReferenceType.default, channel_id=CHANNEL_ID + 1),
     )
-    assert (incoming := to_incoming(reply)) is not None and incoming.reference_message_id == 77
-    assert (incoming := to_incoming(forward)) is not None and incoming.reference_message_id is None
+    assert (incoming := to_incoming(reply)) is not None
+    assert incoming.reference_message_id == 77
+    assert (incoming := to_incoming(forward)) is not None
+    assert incoming.reference_message_id is None
     assert (incoming := to_incoming(other_channel)) is not None
     assert incoming.reference_message_id is None
 
@@ -108,7 +113,8 @@ def test_system_messages_are_dropped_and_roleless_authors_have_no_roles() -> Non
     assert to_incoming(fake_discord_message(type=discord.MessageType.pins_add)) is None
     user = SimpleNamespace(id=USER_ID, bot=False)  # User without .roles
     incoming = to_incoming(fake_discord_message(author=user))
-    assert incoming is not None and incoming.author_role_ids == frozenset()
+    assert incoming is not None
+    assert incoming.author_role_ids == frozenset()
 
 
 def test_split_respects_the_limit_and_paragraph_boundaries() -> None:
@@ -152,11 +158,16 @@ def test_sender_replies_once_without_pings_or_previews() -> None:
     ids = asyncio.run(sender_for(channel).send(CHANNEL_ID, 55, "x " * 1500))
     assert ids == [1001, 1002]
     first, second = channel.calls
-    assert first["reference"].message_id == 55 and "reference" not in second
+    assert first["reference"].message_id == 55
+    assert "reference" not in second
     for call in channel.calls:
         mentions = call["allowed_mentions"]
-        assert not (mentions.everyone or mentions.users or mentions.roles or mentions.replied_user)
-        assert call["mention_author"] is False and call["suppress_embeds"] is True
+        assert not (mentions.everyone)
+        assert not (mentions.users)
+        assert not (mentions.roles)
+        assert not (mentions.replied_user)
+        assert call["mention_author"] is False
+        assert call["suppress_embeds"] is True
 
 
 def test_sender_reports_parts_posted_before_a_failure() -> None:
@@ -177,7 +188,8 @@ def test_typing_is_refreshed_until_the_block_ends(monkeypatch: pytest.MonkeyPatc
         return during, channel.typings
 
     during, after = asyncio.run(scenario())
-    assert during >= 2 and after == during
+    assert during >= 2
+    assert after == during
 
 
 def test_typing_failure_never_stops_the_answer() -> None:
@@ -276,4 +288,5 @@ def test_wrong_bot_identity_shuts_down_and_handles_nothing(tmp_path: Path) -> No
         await client.on_message(fake_discord_message())
 
     asyncio.run(scenario())
-    assert closed == [True] and handled == []
+    assert closed == [True]
+    assert handled == []

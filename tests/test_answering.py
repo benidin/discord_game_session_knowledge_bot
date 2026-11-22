@@ -835,7 +835,8 @@ def test_uncited_reply_never_posts_model_prose_and_clarification_escapes_mention
     )
     provider2 = ScriptedProvider(planner=[DONE], answer=[CompletionResponse(clarify)])
     r2 = run_engine(tmp_path / "r2", provider2, AnswerRequest("What happened in Session 73?"))
-    assert r2.kind == "clarification" and r2.is_session_answer
+    assert r2.kind == "clarification"
+    assert r2.is_session_answer
     assert r2.text.startswith("@\u200beveryone It depends.")
     assert "Did you mean @\u200bhere in Session 73?" in r2.text
 

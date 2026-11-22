@@ -110,7 +110,8 @@ def test_purge_expired_cli_deletes_expired_conversations_audits_reports_and_meta
     recent_inv = store.claim_invocation(
         InvocationKey(BOT_ID, GUILD_ID, CHANNEL_ID, 11), USER_ID, recent
     )
-    assert old_inv is not None and recent_inv is not None
+    assert old_inv is not None
+    assert recent_inv is not None
     att = store.begin_attempt(old_inv, "answer", 5, old)
     assert att is not None
     store.finish_attempt(att, "completed", old)

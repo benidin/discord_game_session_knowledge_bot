@@ -61,7 +61,8 @@ def test_work_queued_too_long_is_dropped_without_running(tmp_path: Path) -> None
 
         _, first = admission.try_admit(1)
         _, second = admission.try_admit(2)
-        assert first is not None and second is not None
+        assert first is not None
+        assert second is not None
         running = asyncio.create_task(admission.run(first, slow))
         waiting = asyncio.create_task(admission.run(second, queued))
         await asyncio.sleep(0)
