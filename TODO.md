@@ -32,6 +32,10 @@ Phase 4 follow-ups from the model eval (optional, not blocking Phase 5):
 - [ ] T3: Improve retrieval coverage for exhaustive and late-session questions (all house rules, full-session recaps, NPC histories): every model missed the same later-session evidence.
 - [ ] T4: Trim answer padding: only include capture-gap warnings when they affect the answer.
 
+Lint debt from the move to project-template (D19):
+
+- [ ] T14: Rename the six exception classes N818 flags (`QueueExpired`, `PaidWorkDisabled`, `WorkLimitExceeded`, `QueryBudgetExceeded`, `PartialSend`, `UsageUnavailable`) to end in `Error`, then remove `--ignore N818` from `project.just` and close D19's entry. Decide first: `WorkLimitExceeded`'s name is written into audit records (`answering.py`, `pipeline.py`) and both eval runners import it.
+
 ## Open questions
 
 Answer in `docs/decisions.md` when resolved, then delete the question here.

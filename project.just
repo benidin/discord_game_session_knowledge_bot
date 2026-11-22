@@ -36,7 +36,8 @@ setup-python:
 [working-directory: '.']
 fmt-python:
     uv run ruff format --extend-exclude eval .
-    uv run ruff check --fix --extend-exclude eval .
+    # --ignore N818: lint debt, see the lint-python comment.
+    uv run ruff check --fix --extend-exclude eval --ignore N818 .
 
 [working-directory: '.']
 fmt-check-python:
@@ -45,9 +46,12 @@ fmt-check-python:
 # eval/stage4-2026-11-21 is the recorded Stage 4 eval (D18): not linted, by Ben's
 # decision during the move to project-template. The rest of eval/ is linted.
 
+# --ignore N818: lint debt approved by Ben (D19). TODO.md T14 renames the six exception
+# classes and removes this ignore, here and in fmt-python.
+
 [working-directory: '.']
 lint-python:
-    uv run ruff check --extend-exclude eval/stage4-2026-11-21 .
+    uv run ruff check --extend-exclude eval/stage4-2026-11-21 --ignore N818 .
     uv run mypy
 
 [working-directory: '.']
