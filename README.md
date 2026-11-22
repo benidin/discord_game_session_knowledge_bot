@@ -8,10 +8,10 @@ A Raspberry Pi–friendly Python Discord bot that answers player questions about
 
 ## Key Documents
 
-- [PLAN.md](PLAN.md) — Phased roadmap (Stages 0–6), repository layout, and completion gates.
-- [docs/DECISIONS.md](docs/DECISIONS.md) — Accepted decisions (D1–D16) separated from open implementation-time choices.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Multi-layer SQLite FTS5 knowledge map, `discord_rpg_transcription` read-only contract, Mac → Pi one-way push boundary, and bounded runtime pipeline.
+- [docs/archive/PLAN.md](docs/archive/PLAN.md) — Original roadmap (Stages 0–6), repository layout, and completion gates (archived; partly out of date). Open phases are in [TODO.md](TODO.md).
+- [docs/decisions.md](docs/decisions.md) — Accepted decisions (D1–D16) separated from open implementation-time choices.
+- [docs/architecture.md](docs/architecture.md) — Multi-layer SQLite FTS5 knowledge map, `discord_rpg_transcription` read-only contract, Mac → Pi one-way push boundary, and bounded runtime pipeline.
 - [docs/PRIVACY.md](docs/PRIVACY.md) — Minimal Discord intents, friend-transcript privacy, hardcoded OpenRouter ZDR, rolling retention, and draft channel notice.
-- [docs/RUNBOOK.md](docs/RUNBOOK.md) — Raspberry Pi 3B coexistence with `discord_rpg_rules_bot`, systemd layout, one-way deploy/rollback, and operator controls.
+- [docs/runbooks/pi-operations.md](docs/runbooks/pi-operations.md) — Raspberry Pi 3B coexistence with `discord_rpg_rules_bot`, systemd layout, one-way deploy/rollback, and operator controls.
 - [STATE.md](STATE.md) — Current handoff state.
 - [TODO.md](TODO.md) — Open work only.

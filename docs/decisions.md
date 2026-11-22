@@ -1,5 +1,7 @@
 # Decisions
 
+Decisions Ben has accepted. Add new ones at the bottom of the Accepted table with the next ID (the highest so far is D18; `D29` in `PRIVACY.md` and `D15`/`D17` in D7/D8 are `discord_rpg_rules_bot` IDs). To change one, add a new entry that says which ID it supersedes and mark the old one superseded; never delete or renumber.
+
 2026-11-18. **Accepted** decisions reflect Ben's explicit answers. Recommendations and implementation-time choices are kept visibly separate below.
 
 ## Accepted

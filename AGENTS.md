@@ -157,9 +157,9 @@ Project-specific rules go here. Template updates leave your edits here alone.
 
 ### Read and establish scope
 
-1. Read `STATE.md`, `docs/DECISIONS.md`, `PLAN.md`, and `TODO.md` before changing anything.
-2. Read the relevant design document (`docs/ARCHITECTURE.md`, `docs/PRIVACY.md`, `docs/RUNBOOK.md`) and stage notes under `docs/stages/` for the stage being worked on.
-3. State the stage and bounded deliverable. Work only within the current user's authorization. This initial Stage 0 repository is a planning deliverable; it does not itself authorize implementation, paid API calls, or live deployment. A later instruction supplies that authorization.
+1. Read `STATE.md`, `docs/decisions.md`, `docs/archive/PLAN.md`, and `TODO.md` before changing anything.
+2. Read the relevant design document (`docs/architecture.md`, `docs/PRIVACY.md`, `docs/runbooks/pi-operations.md`) and phase notes under `docs/plans/` (finished ones in `docs/archive/`) for the phase being worked on.
+3. State the phase and bounded deliverable. Work only within the current user's authorization. This initial Phase 0 repository is a planning deliverable; it does not itself authorize implementation, paid API calls, or live deployment. A later instruction supplies that authorization.
 4. Resolve material open choices with Ben. Do not silently turn a recommendation, placeholder, or guessed default into an accepted requirement.
 
 ### Project boundaries
@@ -172,16 +172,16 @@ Project-specific rules go here. Template updates leave your edits here alone.
 - Never give the Pi network/SSH access into the MacBook. Data flows strictly Mac → Pi.
 - No raw gateway payload logging, ordinary message archives, channel-history collection (enforced by static source test), attachment download, URL fetching, shell tools, or general chatbot mode.
 - Never commit credentials, real deployment profiles, real `campaign.toml`, transcripts, extracted campaign sidecars, built corpora, runtime databases, or private evaluation inputs. Example values must be visibly fake.
-- No paid API calls, live Discord posts, or Pi deployment merely to finish an offline stage.
+- No paid API calls, live Discord posts, or Pi deployment merely to finish an offline phase.
 - Do not claim deployed privacy, cost containment, spoiler isolation, or Pi adequacy from code review or mocks alone. Separate planned, implemented, automated-tested, live-Discord-tested, provider-tested, and actual-Pi-tested evidence.
 
 ### Tests
 
 - Add tests that guard real boundaries, failure modes, accepted decisions, or regressions — never tests that restate constants or cannot fail.
-- Verify every new or changed test goes red, then green using `scripts/redgreen.py <test IDs>` (mutation in a scratch copy, never in real files). Record verification in stage notes.
+- Verify every new or changed test goes red, then green using `scripts/redgreen.py <test IDs>` (mutation in a scratch copy, never in real files). Record verification in phase notes.
 
 ### Git and handoffs
 
 - Local Git only unless Ben explicitly requests a remote or push. Never push corpora, transcripts, or campaign data to a public remote.
 - Use `codex/<short-stage>` or `stage/<short-stage>` for new work branches unless directed otherwise. Do not reset existing user work.
-- `TODO.md` holds open work only; completed evidence belongs in `STATE.md` and `docs/stages/<stage>.md`.
+- `TODO.md` holds open work only; completed evidence belongs in `STATE.md` and the phase's notes in `docs/plans/` (`docs/archive/` once finished).

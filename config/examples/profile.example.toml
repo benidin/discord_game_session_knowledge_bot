@@ -1,5 +1,5 @@
 # Example player-facing campaign bot profile. Every ID and hash below is fake.
-# Real profiles live outside the repo (see docs/RUNBOOK.md) and are never committed.
+# Real profiles live outside the repo (see docs/runbooks/pi-operations.md) and are never committed.
 
 schema_version = 1
 profile_id = "example-campaign"

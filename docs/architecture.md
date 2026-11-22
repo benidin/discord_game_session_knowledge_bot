@@ -1,6 +1,8 @@
 # Architecture
 
-Technical design for the accepted decisions in [DECISIONS.md](DECISIONS.md). Stages 1–4 are implemented and verified offline; Stage 3 live dry-run, Stage 4 paid model eval, and Stage 5 deployment remain.
+Technical design for the accepted decisions in [decisions.md](decisions.md). Stages 1–4 are implemented and verified offline; Stage 3 live dry-run, Stage 4 paid model eval, and Stage 5 deployment remain.
+
+The original Stages 0–6 roadmap, planned repository layout, out-of-scope list and definition of done are in [archive/PLAN.md](archive/PLAN.md), archived during the move to project-template because parts of it are out of date. Open phases and their "Done when" lines are in [TODO.md](../TODO.md). Finished stage notes are in [archive/](archive/); the Stage 4 eval plan and results stay in [stages/](stages/).
 
 ## 1. Topology: One Codebase, Isolated Per-Campaign Services, One-Way Mac → Pi Push
 
@@ -149,3 +151,13 @@ To keep the Mac → Pi boundary clean both now (CLI) and later (optional button 
 - **Primary flow (Stage 5)**: `uv run session-kb push --campaign <name>` runs on the Mac, builds/verifies `<campaign>-<stamp>.sqlite` + `.manifest.json`, transfers them via `rsync`/SSH to a dedicated incoming directory on the Pi, and invokes `session-kb-admin --profile <p> activate <incoming-path>` over SSH.
 - **Pi-side `activate`**: verifies SHA-256, `schema_version`, `campaign_id`, `audience == "player"`, and absence of disallowed summary styles; atomically swaps the `current.sqlite` symlink (preserving `previous.sqlite` for instant rollback); and restarts `discord-session-kb@<campaign>`.
 - **Future `RPG Manager.app` integration**: A button in `RPG Manager.app` can simply execute the local Mac `session-kb ingest-and-push` command (or export a sanitized player-only JSON bundle pushed one-way to the Pi) without ever giving the Pi access to the MacBook.
+
+## 6. Verification Record
+
+Moved from `STATE.md` during the move to project-template (2026-11-21). Kinds of evidence are kept apart.
+
+- **Automated tests:** `uv run --offline pytest -q` 230 passed (175 Stages 1–3 + 55 Stage 4, network-free); `ruff check` and `mypy` (strict, 52 files) clean; `scripts/redgreen.py` verified every Stage 4 test case (`m149`–`m184`) red under mutation and green on unmodified code. Details: [archive/stage4.md](archive/stage4.md).
+- **Live Discord (2026-11-21):** `--test-answers` dry-run (`$0` paid calls): `@bot` mention handling with Message Content Intent OFF, role gate + D7 deny reply, reply branching, 3-part `long test` split sends, and `help` output.
+- **Provider-tested (2026-11-21):** Stage 4 paid model comparison eval: 21 Narkhazar questions (17 ranked) × 5 answer configurations × 3 runs, plus a 2,500-cap rerun of 7 questions; 722 paid calls, `$2.5507` total. Ranked answers graded blind by Claude, not yet by Ben. Final scores /17: Muse Ember 14.83, Gemini 4 Hydrogen 14.83, Gemini 3.8 Flash 14.17, Haiku 5.5 medium 12.83, Haiku 5.5 low 12.33. All 60 trap answers refused. Write-up: [stages/stage4-eval-results.md](stages/stage4-eval-results.md); artifacts in `eval/stage4-2026-11-21/`.
+- **Deferred (Ben, 2026-11-21):** same-channel coexistence with `discord_rpg_rules_bot`, until needed / Phase 5.
+- **Not run:** Raspberry Pi 3B deployment and memory/latency benchmarks (Phase 5).

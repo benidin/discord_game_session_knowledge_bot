@@ -26,8 +26,8 @@ Goal: Implement the offline Stage 4 Session Q&A Engine (`retrieval.py` Stage 4 e
 
 ## Paid Model Comparison Eval (2026-11-21)
 
-- Ran per [stage4-eval-plan.md](stage4-eval-plan.md): 21 Narkhazar questions × 5 answer configurations × 3 runs at 1,200/10,000 tokens per call, then a rerun of the 7 truncation-affected questions at 2,500/11,950. 722 paid calls, `$2.5507` total. DeepSeek was dropped before the run.
-- Result: Muse Ember and Gemini 4 Hydrogen tied at 14.83/17 (Claude-graded, blind); Ben chose `meta/muse-ember` with the 2,500 cap (D17). Full write-up with every answer: [stage4-eval-results.md](stage4-eval-results.md).
+- Ran per [stage4-eval-plan.md](../stages/stage4-eval-plan.md): 21 Narkhazar questions × 5 answer configurations × 3 runs at 1,200/10,000 tokens per call, then a rerun of the 7 truncation-affected questions at 2,500/11,950. 722 paid calls, `$2.5507` total. DeepSeek was dropped before the run.
+- Result: Muse Ember and Gemini 4 Hydrogen tied at 14.83/17 (Claude-graded, blind); Ben chose `meta/muse-ember` with the 2,500 cap (D17). Full write-up with every answer: [stage4-eval-results.md](../stages/stage4-eval-results.md).
 - Applied D17 to `config/examples/profile.example.toml` (answer model, 2,500/11,950 limits). Three tests that hard-coded the old 1,200/10,000 limits now read them from the example profile: `tests/test_bounded.py::test_refused_calls_never_reach_the_provider_or_ledger[output-token-cap|input-token-cap]` and `tests/test_answering.py::test_reasoning_effort_and_per_model_temperatures_are_forwarded`. `uv run --offline pytest` 230 passed, ruff and mypy clean; `scripts/redgreen.py tests/test_bounded.py tests/test_answering.py` — all red under mutations (m95, m96, m176) and green unmodified.
 
 ## Live / Paid Checks Not Run

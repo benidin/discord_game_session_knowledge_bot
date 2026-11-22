@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Status: **Stage 4 offline implementation complete; Stage 3 live dry-run & Stage 4 paid model eval next.** Accepted decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md). See [STATE.md](STATE.md) for current progress and evidence.
+Status: **Stage 4 offline implementation complete; Stage 3 live dry-run & Stage 4 paid model eval next.** Accepted decisions are recorded in [docs/DECISIONS.md](../decisions.md). See [STATE.md](../../STATE.md) for current progress and evidence.
 
 ## Intended Result
 
