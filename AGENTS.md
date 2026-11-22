@@ -157,7 +157,7 @@ Project-specific rules go here. Template updates leave your edits here alone.
 
 ### Read and establish scope
 
-1. Read `STATE.md`, `docs/decisions.md`, `docs/archive/PLAN.md`, and `TODO.md` before changing anything.
+1. Read `STATE.md`, `docs/decisions.md`, and `TODO.md` before changing anything. `docs/archive/PLAN.md` is the original roadmap, kept as history only.
 2. Read the relevant design document (`docs/architecture.md`, `docs/PRIVACY.md`, `docs/runbooks/pi-operations.md`) and phase notes under `docs/plans/` (finished ones in `docs/archive/`) for the phase being worked on.
 3. State the phase and bounded deliverable. Work only within the current user's authorization. This initial Phase 0 repository is a planning deliverable; it does not itself authorize implementation, paid API calls, or live deployment. A later instruction supplies that authorization.
 4. Resolve material open choices with Ben. Do not silently turn a recommendation, placeholder, or guessed default into an accepted requirement.
@@ -183,5 +183,5 @@ Project-specific rules go here. Template updates leave your edits here alone.
 ### Git and handoffs
 
 - Local Git only unless Ben explicitly requests a remote or push. Never push corpora, transcripts, or campaign data to a public remote.
-- Use `codex/<short-stage>` or `stage/<short-stage>` for new work branches unless directed otherwise. Do not reset existing user work.
-- `TODO.md` holds open work only; completed evidence belongs in `STATE.md` and the phase's notes in `docs/plans/` (`docs/archive/` once finished).
+- Do not reset existing user work.
+- `TODO.md` holds open work only; finished evidence goes in the phase's notes under `docs/plans/` (`docs/archive/` once finished).

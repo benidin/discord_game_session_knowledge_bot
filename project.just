@@ -31,13 +31,13 @@ setup-python:
     uv sync
 
 # eval/ holds recorded eval artifacts (D18), including the runner that produced them:
-# the formatter and autofix leave it as recorded.
+# the formatter leaves all of eval/ as recorded; autofix skips the same folder lint does.
 
 [working-directory: '.']
 fmt-python:
     uv run ruff format --extend-exclude eval .
     # --ignore N818: lint debt, see the lint-python comment.
-    uv run ruff check --fix --extend-exclude eval --ignore N818 .
+    uv run ruff check --fix --extend-exclude eval/stage4-2026-11-21 --ignore N818 .
 
 [working-directory: '.']
 fmt-check-python:

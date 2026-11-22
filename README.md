@@ -4,7 +4,7 @@ A Raspberry Pi–friendly Python Discord bot that answers player questions about
 
 ## Status
 
-**Stage 0 (planning) complete.** No runtime code, ingestion scripts, corpora, credentials, or Pi services have been implemented yet.
+**Phase 4 (Session Q&A Engine) complete;** Phase 5 (one-way Mac → Pi push, Pi deployment and pilot) is next. Not yet deployed to the Pi. Current state: [STATE.md](STATE.md).
 
 ## Key Documents
 
