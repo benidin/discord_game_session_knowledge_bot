@@ -1,0 +1,19 @@
+# Normalize line endings to LF everywhere, so Windows and macOS agree.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sln text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.zip binary
+*.mp3 binary
+*.m4a binary
+*.wav binary
+*.sqlite binary
+*.db binary

@@ -1,0 +1,57 @@
+# Commands for Discord Game Session Knowledge Bot. Run `just` to list them.
+# The template manages this file and `copier update` changes it. Don't edit it:
+# platform and project recipes are in project.just, which the project owns.
+
+set windows-shell := ["pwsh", "-NoLogo", "-NoProfile", "-Command"]
+
+# List recipes
+default:
+    @just --list
+
+# One-time setup after cloning: enable git hooks, check tools, fetch dependencies
+setup: setup-platforms
+    git config core.hooksPath .githooks
+    gitleaks version
+    @echo "Setup done. Now run: just check"
+
+# Everything that must pass before a commit
+check: fmt-check lint test
+
+# Fast checks the pre-commit hook runs
+pre-commit: fmt-check lint
+
+# Scan the whole git history for secrets (the pre-commit hook only sees staged changes)
+secrets:
+    gitleaks git --redact --no-banner .
+
+# Secrets in history, then dependency vulnerabilities (needs network)
+audit: secrets audit-deps
+
+# Report STATE.md, the AGENTS.md project rules and TODO.md against their size limits (AGENTS.md, Size limits). Never fails.
+sizes:
+    #!/bin/sh
+    report() {
+        if [ "$2" -gt "$3" ]; then s="OVER by $(( $2 - $3 ))"; else s="ok"; fi
+        printf '%-26s %6s / %-6s %s\n' "$1" "$2" "$3" "$s"
+    }
+    if [ -f STATE.md ]; then report "STATE.md" "$(wc -m < STATE.md | tr -d ' ')" 5000; fi
+    if [ -f AGENTS.md ]; then
+        report "AGENTS.md project rules" "$(awk 'f { n += length($0) + 1 } /^<!-- template:end -->/ { f = 1 } END { print n + 0 }' AGENTS.md)" 8000
+    fi
+    if [ -f TODO.md ]; then
+        report "TODO.md" "$(wc -m < TODO.md | tr -d ' ')" 12000
+        awk -v max=500 '
+            function flush() { if (n > max) { over++; printf "  item over %d: %5d  %s\n", max, n, substr(head, 1, 60) }; n = 0 }
+            /^- / { flush(); head = $0; n = length($0); initem = 1; next }
+            /^#/ { flush(); initem = 0; next }
+            initem && NF { n += length($0) + 1 }
+            END { flush(); printf "TODO.md items over %d: %d\n", max, over + 0 }' TODO.md
+    fi
+
+# Write a git bundle of all branches to $PROJECT_BACKUP_DIR
+backup:
+    git bundle create "{{ env_var('PROJECT_BACKUP_DIR') }}/discord-game-session-knowledge-bot.bundle" --all
+    git bundle verify "{{ env_var('PROJECT_BACKUP_DIR') }}/discord-game-session-knowledge-bot.bundle"
+
+# setup-platforms, fmt, fmt-check, lint, test, build, audit-deps and the per-platform recipes
+import 'project.just'

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Enabled by `just setup` (git config core.hooksPath .githooks).
+# Agents: never bypass with --no-verify. Fix what it reports.
+set -e
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks is not installed (brew/winget/scoop install gitleaks)." >&2
+    exit 1
+fi
+if ! command -v just >/dev/null 2>&1; then
+    echo "pre-commit: just is not installed (brew/winget/scoop install just)." >&2
+    exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner .
+just pre-commit || {
+    echo "pre-commit: format/lint failed. These checks read the working tree, not only" >&2
+    echo "staged files. Agents: if the failure is in a file you didn't change, stop and tell Ben." >&2
+    exit 1
+}

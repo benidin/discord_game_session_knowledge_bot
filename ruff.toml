@@ -1,0 +1,17 @@
+# Ruff: formatter and linter. `just lint` fails on any finding.
+line-length = 100
+# Finished documents keep their wording: don't reformat code blocks in them.
+extend-exclude = ["docs/archive", "docs/reviews"]
+
+[lint]
+select = [
+  "E", "W",   # pycodestyle
+  "F",        # pyflakes
+  "I",        # import sorting
+  "B",        # bugbear
+  "UP",       # pyupgrade
+  "SIM",      # simplify
+  "N",        # naming
+  "PT",       # pytest style
+  "RUF",      # ruff-specific
+]

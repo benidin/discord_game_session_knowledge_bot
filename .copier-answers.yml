@@ -1,0 +1,17 @@
+# Changes here will be overwritten by Copier. Do not edit by hand.
+_commit: v0.6.0
+_src_path: /Users/ben/Personal_Projects/project-template
+description: A Raspberry Pi–friendly Python Discord bot that answers player questions
+    about past RPG sessions (events, NPCs, promises, loot, timelines, quotes, and
+    house rules / table rulings) using transcripts and player-facing summaries produced
+    by `discord_rpg_transcription` and the architecture/safety patterns established
+    in `discord_rpg_rules_bot`.
+has_remote: false
+module_name: DiscordGameSessionKnowledgeBot
+owner: personal
+platforms:
+- python
+project_name: Discord Game Session Knowledge Bot
+project_slug: discord-game-session-knowledge-bot
+python_package: session_bot
+scaffold: false

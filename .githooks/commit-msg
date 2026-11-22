@@ -1,0 +1,27 @@
+#!/bin/sh
+# Checks the commit message format described in AGENTS.md.
+msg_file="$1"
+fail() {
+    echo "commit-msg: $1" >&2
+    echo "See the commit message section in AGENTS.md." >&2
+    exit 1
+}
+
+# Merge commits keep git's own message ("Merge branch ...").
+git_dir=$(git rev-parse --git-dir)
+[ -f "$git_dir/MERGE_HEAD" ] && exit 0
+
+subject=$(grep -v '^#' "$msg_file" | sed -n '1p')
+case "$subject" in
+    "fixup! "*|"squash! "*|"amend! "*) exit 0 ;;
+esac
+
+types='feat|fix|docs|test|refactor|perf|build|chore|revert'
+printf '%s\n' "$subject" | grep -Eq "^($types)(\([A-Za-z0-9._/-]+\))?!?: .+" \
+    || fail "subject must be '<type>: <summary>' with type one of: $(echo $types | tr '|' ' ')"
+[ "${#subject}" -le 72 ] || fail "subject is ${#subject} characters; keep it to 72 or fewer"
+
+body=$(grep -v '^#' "$msg_file")
+printf '%s\n' "$body" | grep -Eq '^Validation: .+' || fail "missing 'Validation:' line"
+printf '%s\n' "$body" | grep -Eq '^Agent: .+' || fail "missing 'Agent:' line (Ben's own commits: 'Agent: Ben')"
+exit 0

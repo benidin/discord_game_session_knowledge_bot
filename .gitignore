@@ -1,19 +1,37 @@
-# Python / tooling
-.venv/
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.mypy_cache/
-.pytest_cache/
-.ruff_cache/
-
-# OS / editor
+# OS and editors
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
 
-# Private local configs, credentials, transcripts, extracted sidecars, corpora, and runtime DBs
+# Agent settings for this machine only
+.claude/settings.local.json
+
+# Secrets
 .env
 .env.*
+!.env.example
+
+# Logs and scratch
+*.log
+scratch/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+
+# Project
+*.py[cod]
+*$py.class
+
+# Private local configs, credentials, transcripts, extracted sidecars, corpora, and runtime DBs
 *.key
 *.token
 config/local/
