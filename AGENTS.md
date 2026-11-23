@@ -96,10 +96,10 @@ Every project uses these words the same way:
 
 ## Reviews
 
-- Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md`, in the same turn as the review: `/code-review`, `/security-review`, a review Ben asks for, a design or plan review, a review of Muse's work. `<kind>` is the sort of review (`code-review`, `plan-review`); `<scope>` is what was reviewed (a version, milestone, branch or area). Writing about the project's subject (a campaign's encounter reviews) is content, not a review.
+- Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md`, in the same turn as the review: `/code-review`, `/security-review`, a review Ben asks for, a design or plan review, a review of Muse's work. `<kind>` is the sort of review (`code-review`, `plan-review`); `<scope>` is what was reviewed (a version, milestone, branch or area). Writing about the project's subject (a campaign's encounter reviews) is content, not a review, and so is an assessment of something else (another project, a library). `docs/runbooks/review-writeup.md` says what counts.
 - Use the format in `docs/runbooks/review-writeup.md`: a header saying what was reviewed and how, a findings table with a status per finding, and how the fixes were checked.
 - Update the file in the same turn as each fix and name it in that fix's commit (`Source: docs/reviews/<file>`). A choice Ben makes about a finding goes in `docs/decisions.md` too.
-- Reviews stay in `docs/reviews/`; they never move to `docs/archive/`. Older reviews keep their file names and wording.
+- Reviews stay in `docs/reviews/`; they never move to `docs/archive/`. Older reviews keep their file names and wording. After the review, only a finding's status and fix notes change; a requirement that comes out of a review goes in `docs/architecture.md` or `docs/decisions.md`, linking the review.
 
 ## Git
 
