@@ -1,6 +1,6 @@
 # Writing up a review
 
-Managed by project-template: `copier update` changes this file. The rule is in `AGENTS.md` (Reviews); this is the format.
+Managed by project-template: `copier update` changes this file. The rule is in `AGENTS.md` (Reviews); this is the format, what counts as a review, and how the file is kept current.
 
 Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md` in the same turn as the review. The date is the day of the review. `<kind>` says what sort of review it was (`code-review`, `security-review`, `plan-review`, `design-review`, `muse-review`); `<scope>` says what was reviewed (a version, milestone, branch or area). Example: `docs/reviews/2026-11-22-code-review-0.7.md`.
 

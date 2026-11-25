@@ -45,7 +45,7 @@ secrets:
 # Secrets in history, then dependency vulnerabilities (needs network)
 audit: secrets audit-deps
 
-# Report STATE.md, the AGENTS.md project rules and TODO.md against their size limits (AGENTS.md, Size limits). Never fails.
+# Report STATE.md, the AGENTS.md project rules, TODO.md, docs/lessons.md and docs/decisions.md against their size limits (docs/runbooks/size-limits.md). Never fails.
 sizes:
     #!/bin/sh
     report() {
@@ -65,6 +65,8 @@ sizes:
             initem && NF { n += length($0) + 1 }
             END { flush(); printf "TODO.md items over %d: %d\n", max, over + 0 }' TODO.md
     fi
+    if [ -f docs/lessons.md ]; then report "docs/lessons.md" "$(wc -m < docs/lessons.md | tr -d ' ')" 5000; fi
+    if [ -f docs/decisions.md ]; then report "docs/decisions.md" "$(wc -m < docs/decisions.md | tr -d ' ')" 20000; fi
 
 # Write a git bundle of all branches to $PROJECT_BACKUP_DIR
 backup:
