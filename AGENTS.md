@@ -21,7 +21,7 @@ Procedures that only some work needs are in runbooks. When a rule here names one
 | `docs/architecture.md` | Components, data flow, which code owns which files | When the structure changes |
 | `docs/plans/` | One plan per feature | Move to `docs/archive/` when done |
 | `docs/reviews/` | Reviews of the project's work (Reviews) | In the same turn as the review and as each fix lands. Never archived |
-| `docs/runbooks/` | Release, deploy, manual and live test steps; one-time setup. `status.md`, `planning.md`, `size-limits.md`, `git-workflow.md` and `review-writeup.md` come from the template; don't edit them | |
+| `docs/runbooks/` | Release, deploy, manual and live test steps; one-time setup. `status.md`, `planning.md`, `size-limits.md`, `git-workflow.md`, `review-writeup.md` and `cross-review.md` come from the template; don't edit them | |
 | `scratch/` | Logs, probe files, throwaway copies. Git-ignored | Delete when done |
 | `CHANGELOG.md` | User-facing changes per version | Each version bump |
 | git log | Detailed history | Every commit |
@@ -77,6 +77,8 @@ When Ben asks for the status ("status", "where are we", "what's next"), report o
 ## Reviews
 
 Every review of this project's work (`/code-review`, `/security-review`, a review Ben asks for, a design or plan review, a review of Muse's work) is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md` in the same turn as the review, and updated in the same turn as each fix. `docs/runbooks/review-writeup.md` has the format, what counts as a review, and how the file is kept current: read it before writing or updating one.
+
+A review by an agent other than the one that built the work (Gemini, Muse, another model) follows `docs/runbooks/cross-review.md`: read it before asking for one, doing one, or filing one that came back in chat. A reviewer that only sees GitHub sees only what Ben has pushed.
 
 ## Git
 

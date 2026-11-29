@@ -2,11 +2,11 @@
 
 Managed by project-template: `copier update` changes this file. The rule is in `AGENTS.md` (Reviews); this is the format, what counts as a review, and how the file is kept current.
 
-Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md` in the same turn as the review. The date is the day of the review. `<kind>` says what sort of review it was (`code-review`, `security-review`, `plan-review`, `design-review`, `muse-review`); `<scope>` says what was reviewed (a version, milestone, branch or area). Example: `docs/reviews/2026-11-22-code-review-0.7.md`.
+Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md` in the same turn as the review. The date is the day of the review. `<kind>` says what sort of review it was (`code-review`, `security-review`, `plan-review`, `design-review`), not who did it: the header names the reviewer. `<scope>` says what was reviewed (a version, milestone, branch or area). Example: `docs/reviews/2026-11-22-code-review-0.7.md`. A review delivered in chat by an agent without a checkout is filed in the turn Ben brings it back (`docs/runbooks/cross-review.md`).
 
 ## What counts as a review
 
-- A review of this project's work: its code, a version or branch, a plan, a design, its documents, or Muse's branch. `/code-review` and `/security-review` count, and so does a review Ben asks for in his own words.
+- A review of this project's work: its code, a version or branch, a plan, a design, its documents, or Muse's branch. `/code-review` and `/security-review` count, and so does a review Ben asks for in his own words, and a review by another agent (`docs/runbooks/cross-review.md`).
 - Not a review:
   - writing about the project's subject (a campaign's encounter reviews, a guide's ratings), which is content;
   - an assessment of something else (another project, a library, a service), which stays where it is, or goes in `docs/plans/` when it informs a plan;
@@ -16,6 +16,7 @@ Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<k
 ## Header
 
 - The date.
+- `Reviewer:` the agent and model that did the review. `Built by:` the agent and model whose work it is.
 - The command or method, with its arguments (`/code-review high`, "Ben asked for a review of the sync plan").
 - Exactly what was reviewed: commits or a range by hash (not "HEAD"), a branch, or the files and documents.
 - What the review did and did not do: read only, or also built, tested or ran the app.
