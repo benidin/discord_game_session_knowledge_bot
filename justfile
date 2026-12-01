@@ -12,16 +12,20 @@ default:
 setup: setup-platforms
     git config core.hooksPath .githooks
     gitleaks version
+    uv --version
     @echo "Setup done. Now run: just check"
 
 # Everything that must pass before a commit. One line per step; a failing step prints its full output
 check:
     #!/bin/sh
     mkdir -p scratch
-    for step in fmt-check lint test; do
+    for step in fmt-check lint links test; do
         log="scratch/check-$step.log"
         if "{{ just_executable() }}" "$step" > "$log" 2>&1; then
             echo "ok    $step"
+            if [ "$step" = links ]; then
+                grep -E '^links: ' "$log" | sed 's/^/      /'
+            fi
             if [ "$step" = test ]; then
                 grep -E '[0-9]+ passed|Executed [0-9]+ tests?|Test run with [0-9]+ tests?|test result:|Test summary|Passed!' "$log" | grep -v 'Executed 0 tests' | tail -n 6 | sed 's/^/      /'
             fi
@@ -33,10 +37,14 @@ check:
     done
 
 # The same checks with every command's full output
-check-verbose: fmt-check lint test
+check-verbose: fmt-check lint links test
 
 # Fast checks the pre-commit hook runs
-pre-commit: fmt-check lint
+pre-commit: fmt-check lint links
+
+# Markdown links: a relative link in a tracked Markdown file must point to a tracked file, exact case (scripts/check_links.py)
+links:
+    uv run --no-project --quiet scripts/check_links.py
 
 # Scan the whole git history for secrets (the pre-commit hook only sees staged changes)
 secrets:
@@ -67,6 +75,14 @@ sizes:
     fi
     if [ -f docs/lessons.md ]; then report "docs/lessons.md" "$(wc -m < docs/lessons.md | tr -d ' ')" 5000; fi
     if [ -f docs/decisions.md ]; then report "docs/decisions.md" "$(wc -m < docs/decisions.md | tr -d ' ')" 20000; fi
+
+# Delete files in scratch/ older than 7 days, then empty folders. Nothing worth keeping belongs there.
+scratch-clean:
+    #!/bin/sh
+    [ -d scratch ] || exit 0
+    find scratch -type f -mtime +7 -delete
+    find scratch -mindepth 1 -type d -empty -delete
+    du -sh scratch | awk '{ print "scratch/ is now " $1 }'
 
 # Write a git bundle of all branches to $PROJECT_BACKUP_DIR
 backup:

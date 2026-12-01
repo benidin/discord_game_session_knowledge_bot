@@ -5,8 +5,9 @@ Thumbs.db
 .vscode/
 *.swp
 
-# Agent settings for this machine only
+# Agent settings for this machine only, and Claude Code's worktrees
 .claude/settings.local.json
+.claude/worktrees/
 
 # Secrets
 .env

@@ -5,8 +5,8 @@ Managed by project-template: `copier update` changes this file. The rule is in `
 When Ben asks for the status ("status", "where are we", "what's next"), report only; change nothing. Read the start-of-session files first, then answer in this order:
 
 1. **Where things stand:** the current phase and milestone, from `STATE.md`.
-2. **Last session:** what changed, and what was not verified.
-3. **Blockers:** anything waiting on Ben, including open questions (in `TODO.md` or `docs/plans/open-questions.md`).
+2. **Last session:** what changed and what ran, from git: the `What:` and `Validation:` lines of the commits between the last two `STATE.md` commits, the last one included (`git log --oneline -2 -- STATE.md` gives the two; `git log --format=%B <older>..<newer>` the messages). What was not verified, from `STATE.md`.
+3. **Blockers:** anything waiting on Ben, including open questions (in `TODO.md` or `docs/plans/open-questions.md`) and items under `## Blocked`. For the checks owed in `docs/checks.md`, give the count and what they wait on, not the list.
 4. **Next items:** 3 to 5 open `TODO.md` items by ID, each with a one-line reason, taken from the earliest phase or milestone whose "Done when" hasn't passed. Suggest a later item only when that phase is blocked on Ben, and say so.
 5. **Git:** branch, uncommitted changes, and branches not merged into `main`. Leave out push state; Ben handles the remote.
 6. **Drift:** anything in `STATE.md` or `TODO.md` that git or the files contradict, and any file over its size limit (run `just sizes`).

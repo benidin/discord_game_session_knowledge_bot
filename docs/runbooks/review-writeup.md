@@ -43,7 +43,7 @@ A closing paragraph: how the fixes were checked (`just check`, test counts, buil
 ## Keeping it current
 
 - Update the file in the same turn as each fix, and name it in that fix's commit: `Source: docs/reviews/<file>`.
-- A choice Ben makes about a finding goes in `docs/decisions.md` too.
+- A choice Ben makes about a finding goes in its Status, quoting him. It also gets a `docs/decisions.md` entry only when it sets a rule that reaches beyond the finding: how the project works from now on.
 - An open finding that won't be fixed now becomes a `TODO.md` item that links the review.
 - Reviews stay in `docs/reviews/` and are never moved to `docs/archive/`. Older reviews keep their file names and wording.
 - After the review, only a finding's status and fix notes change. A requirement that comes out of a review (behavior the code must have) goes in `docs/architecture.md` or `docs/decisions.md`, linking the review, so the review doesn't become a spec that keeps being edited. An older review that already works as a spec keeps its wording (it still lives in `docs/reviews/`); note it in `docs/decisions.md`.
