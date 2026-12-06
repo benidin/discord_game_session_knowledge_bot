@@ -80,7 +80,18 @@ When Ben asks for the status ("status", "where are we", "what's next"), report o
 
 Every review of this project's work (`/code-review`, `/security-review`, a review Ben asks for, a design or plan review, a review of Muse's work) is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md` in the same turn as the review, and updated in the same turn as each fix. `docs/runbooks/review-writeup.md` has the format, what counts as a review, and how the file is kept current: read it before writing or updating one.
 
+Before proposing a fix in a review, check it against `docs/decisions.md`; if it must go against a decision, name the decision (D-number) and say so in the finding.
+
 A review by an agent other than the one that built the work (Gemini, Muse, another model) follows `docs/runbooks/cross-review.md`: read it before asking for one, doing one, or filing one that came back in chat. A reviewer that only sees GitHub sees only what Ben has pushed.
+
+## Ponytail
+
+Claude Code and Gemini/Antigravity run the ponytail plugin (the smallest change that works). This section doesn't apply to Muse, which can't run it. Where ponytail and this file differ, this file wins:
+
+- If ponytail isn't loaded in a Claude Code session here, tell Ben. It is installed per project: `claude plugin install ponytail@ponytail --scope project`.
+- Tests: the Tests section applies, not ponytail's lighter rule. An assert-based self-check doesn't replace a test.
+- `/ponytail-review` and `/ponytail-audit` are reviews: write them up as Reviews says.
+- A known limit left in the code gets a comment `shortcut: <the limit>, <when to upgrade>`. A `shortcut:` comment is not open work: when Ben decides to act on one, it becomes a `TODO.md` item naming the file and line. Don't save `/ponytail-debt`'s report to a file.
 
 ## Git
 
