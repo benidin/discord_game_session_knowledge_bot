@@ -9,7 +9,7 @@ default:
     @just --list
 
 # One-time setup after cloning: enable git hooks, check tools, fetch dependencies
-setup: setup-platforms
+setup: setup-platforms setup-shell
     git config core.hooksPath .githooks
     gitleaks version
     uv --version
@@ -19,12 +19,15 @@ setup: setup-platforms
 check:
     #!/bin/sh
     mkdir -p scratch
-    for step in fmt-check lint links test; do
+    for step in fmt-check lint links shell test; do
         log="scratch/check-$step.log"
         if "{{ just_executable() }}" "$step" > "$log" 2>&1; then
             echo "ok    $step"
             if [ "$step" = links ]; then
                 grep -E '^links: ' "$log" | sed 's/^/      /'
+            fi
+            if [ "$step" = shell ]; then
+                grep -E '^shell: ' "$log" | sed 's/^/      /'
             fi
             if [ "$step" = test ]; then
                 grep -E '[0-9]+ passed|Executed [0-9]+ tests?|Test run with [0-9]+ tests?|test result:|Test summary|Passed!' "$log" | grep -v 'Executed 0 tests' | tail -n 6 | sed 's/^/      /'
@@ -37,14 +40,49 @@ check:
     done
 
 # The same checks with every command's full output
-check-verbose: fmt-check lint links test
+check-verbose: fmt-check lint links shell test
 
 # Fast checks the pre-commit hook runs
-pre-commit: fmt-check lint links
+pre-commit: fmt-check lint links shell
 
 # Markdown links: a relative link in a tracked Markdown file must point to a tracked file, exact case (scripts/check_links.py)
 links:
     uv run --no-project --quiet scripts/check_links.py
+
+# Shell scripts: shellcheck, warnings fail, over tracked *.sh, *.bash and files with a sh/bash/dash shebang, except .githooks/ (the template lints those). No scripts: passes without shellcheck
+shell:
+    #!/bin/sh
+    set -eu
+    files=$("{{ just_executable() }}" shell-files)
+    if [ -z "$files" ]; then
+        echo "shell: no scripts"
+        exit 0
+    fi
+    if ! command -v shellcheck >/dev/null 2>&1; then
+        echo "shell: shellcheck is not installed (brew/winget/scoop/apt install shellcheck)" >&2
+        exit 1
+    fi
+    printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 shellcheck --severity=warning
+    echo "shell: $(printf '%s\n' "$files" | wc -l | tr -d ' ') scripts, 0 warnings"
+
+# The scripts `just shell` checks, one per line
+[private]
+shell-files:
+    #!/bin/sh
+    git -c core.quotePath=false ls-files | awk '
+        /^\.githooks\// { next }
+        {
+            f = $0; first = ""
+            if ((getline first < f) < 0) next
+            close(f)
+            if (f ~ /\.(sh|bash)$/ || first ~ /^#! *(\/usr)?\/bin\/(env +)?(ba|da)?sh([ \t\r]|$)/) print f
+        }'
+
+# Check shellcheck is installed when the project has shell scripts
+[private]
+setup-shell:
+    #!/bin/sh
+    if [ -n "$("{{ just_executable() }}" shell-files)" ]; then shellcheck --version; fi
 
 # Scan the whole git history for secrets (the pre-commit hook only sees staged changes)
 secrets:

@@ -37,7 +37,7 @@ Project rules hold only what this block doesn't already say: a rule that differs
 
 1. Read this file, `STATE.md`, `TODO.md` and `docs/lessons.md`. Read `docs/decisions.md` before changing anything it covers (and search `docs/archive/decisions*.md` when it doesn't cover it), and a runbook, plan or `docs/architecture.md` when a rule or item here points to it for the work at hand.
 2. Run `git status`, `git branch --show-current`, `git log --oneline -10` and `git log --oneline -1 -- STATE.md`. If commits that changed other files came after the last `STATE.md` commit, `STATE.md` is behind: say so, and read `git log` from that commit on before relying on it. A template update commit (`chore: update project-template to <tag>`) doesn't count.
-3. If there are uncommitted changes you didn't make, don't touch, stash or commit them. Ask Ben.
+3. If there are uncommitted changes you didn't make, don't touch, stash or commit them. Ask Ben. The exception is a template update left pending: if `.copier-answers.yml` is among them, `copier update` to the tag in its `_commit:` line was applied but its `just check` failed (log in `scratch/template-update-<tag>.log`). Tell Ben. When he asks you to finish it, run `just check`, fix what fails, and commit everything in one commit with the subject `chore: update project-template to <tag>`.
 
 ## Status
 
@@ -53,13 +53,14 @@ When Ben asks for the status ("status", "where are we", "what's next"), report o
 - Do what was asked. Propose extras; don't build them. A yes covers what was asked, not related work.
 - If Ben says something that contradicts your suggestion, his statement wins. Confirm before acting.
 - Don't refactor, restructure or add tooling outside the task.
-- If the project needs a language or platform with no add-on in project-template, stop before writing code and propose one. It must fill every slot: toolchain pin, formatter, linter with warnings as errors, type check, unit tests, regression/integration test location, dependency audit, and `just` recipes.
+- If the project needs a language or platform with no add-on in project-template, stop before writing code and propose one. It must fill every slot: toolchain pin, formatter, linter with warnings as errors, type check, unit tests, regression/integration test location, dependency audit, and `just` recipes. Shell scripts are the exception: `just shell` lints them (Checks) and they need no add-on.
 - A project with one platform keeps its code at the root; a project with several has a folder per platform. Going from one to several moves the existing code and configs into a folder, and `copier update` won't do that safely. Stop and plan the move with Ben first.
 
 ## Checks
 
 - `just check` runs the format check, lint (warnings fail), type check and tests for every platform here. It must pass before every commit. It prints one line per step and the test runner's summary; a step that fails prints its full output, which is also in `scratch/check-<step>.log`. `just check-verbose` prints everything. `just fmt` formats.
 - Markdown links: `just check` also runs `just links` (`scripts/check_links.py`, run by uv) over every relative link in the Markdown files git tracks. The target must be tracked by git and spelled with the exact case. Absolute paths, `file:` links and paths that leave the repo fail, a GitHub-relative `../../commit/<hash>` included: write the full URL. Web links and `#anchors` are not checked. `docs/archive/` and `docs/reviews/` are not scanned.
+- Shell scripts: `just check` and the pre-commit hook also run `just shell`: shellcheck, warnings fail, over tracked `*.sh` and `*.bash` files and files with a `sh`, `bash` or `dash` shebang, except `.githooks/` (the template lints those). With none, it passes and shellcheck isn't needed. A deliberate exception gets `# shellcheck disable=SCxxxx` on the line, with the reason. Shell inside justfile recipes isn't checked.
 - `justfile` comes from the template; don't edit it. Platform and project recipes go in `project.just`, which the project owns.
 - The pre-commit hook checks the whole working tree, not only staged files. If it fails on a file you didn't change, don't fix, stash or revert that file: stop and tell Ben.
 - Never use `--no-verify`. Never disable or weaken a lint rule, test or hook to get green. If a rule is wrong, ask Ben.
