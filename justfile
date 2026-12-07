@@ -69,7 +69,7 @@ shell:
 [private]
 shell-files:
     #!/bin/sh
-    git -c core.quotePath=false ls-files | awk '
+    git -c core.quotePath=false ls-files | LC_ALL=C awk '
         /^\.githooks\// { next }
         {
             f = $0; first = ""
