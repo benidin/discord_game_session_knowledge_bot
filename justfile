@@ -86,7 +86,15 @@ setup-shell:
 
 # Scan the whole git history for secrets (the pre-commit hook only sees staged changes)
 secrets:
-    gitleaks git --redact --no-banner .
+    #!/bin/sh
+    # Fail on 0 commits scanned: unreadable refs (a path over Windows' 260-character limit) make gitleaks pass while scanning nothing.
+    out=$(gitleaks git --redact --no-banner . 2>&1); rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" -eq 0 ] || exit "$rc"
+    if printf '%s\n' "$out" | grep -Eq '(^|[^0-9])0 commits scanned'; then
+        echo "secrets: gitleaks scanned 0 commits. Check 'git log --all' for broken refs; on Windows try 'git -c core.longpaths=true'." >&2
+        exit 1
+    fi
 
 # Secrets in history, then dependency vulnerabilities (needs network)
 audit: secrets audit-deps

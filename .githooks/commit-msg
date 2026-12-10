@@ -7,6 +7,13 @@ fail() {
     exit 1
 }
 
+# Windows PowerShell 5.1 adds a UTF-8 byte-order mark when it pipes text to git.
+# Strip it so the subject check sees the type and the commit doesn't keep it.
+bom=$(printf '\357\273\277')
+if [ "$(head -c 3 "$msg_file")" = "$bom" ]; then
+    tail -c +4 "$msg_file" >"$msg_file.nobom" && mv "$msg_file.nobom" "$msg_file"
+fi
+
 # Merge commits keep git's own message ("Merge branch ...").
 git_dir=$(git rev-parse --git-dir)
 [ -f "$git_dir/MERGE_HEAD" ] && exit 0

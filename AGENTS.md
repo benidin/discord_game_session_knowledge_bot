@@ -22,7 +22,7 @@ Procedures that only some work needs are in runbooks. When a rule here names one
 | `docs/checks.md` | Manual and live checks Ben deferred or waived, by item ID | When Ben defers or waives a check, and when one is done |
 | `docs/plans/` | One plan per feature | Move to `docs/archive/` when done |
 | `docs/reviews/` | Reviews of the project's work (Reviews) | In the same turn as the review and as each fix lands. Never archived |
-| `docs/runbooks/` | Release, deploy, manual and live test steps; one-time setup. `status.md`, `planning.md`, `size-limits.md`, `git-workflow.md`, `review-writeup.md` and `cross-review.md` come from the template; don't edit them | |
+| `docs/runbooks/` | Release, deploy, manual and live test steps; one-time setup. `status.md`, `planning.md`, `size-limits.md`, `git-workflow.md`, `review-writeup.md`, `cross-review.md` and `grilling.md` come from the template; don't edit them | |
 | `scratch/` | Logs, probe files, throwaway copies. Git-ignored | Delete your own when the work is done; `just scratch-clean` |
 | `CHANGELOG.md` | User-facing changes per version | Each version bump |
 | git log | Detailed history | Every commit |
@@ -93,6 +93,10 @@ Claude Code and Gemini/Antigravity run the ponytail plugin (the smallest change 
 - Tests: the Tests section applies, not ponytail's lighter rule. An assert-based self-check doesn't replace a test.
 - `/ponytail-review` and `/ponytail-audit` are reviews: write them up as Reviews says.
 - A known limit left in the code gets a comment `shortcut: <the limit>, <when to upgrade>`. A `shortcut:` comment is not open work: when Ben decides to act on one, it becomes a `TODO.md` item naming the file and line. Don't save `/ponytail-debt`'s report to a file.
+
+## Grilling
+
+When Ben types `/grill-me` or asks to be grilled on a plan or design, read `docs/runbooks/grilling.md` first: what to read before the first question, how decisions already made are treated, and where the results go. The skill comes from the `mattpocock-skills` plugin, installed per project in Claude Code. The plugin's other skills aren't adopted here: the runbook lists the files they must not create, and where one of them differs from this file, this file wins.
 
 ## Git
 

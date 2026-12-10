@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier. Do not edit by hand.
-_commit: v0.13.2
+_commit: v0.14.0
 _src_path: /Users/ben/Personal_Projects/project-template
 description: A Raspberry Pi–friendly Python Discord bot that answers player questions
     about past RPG sessions (events, NPCs, promises, loot, timelines, quotes, and
