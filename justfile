@@ -118,6 +118,13 @@ sizes:
             /^#/ { flush(); initem = 0; next }
             initem && NF { n += length($0) + 1 }
             END { flush(); printf "TODO.md items over %d: %d\n", max, over + 0 }' TODO.md
+        # An item is marked when "(<type> · plan: none|needed)" or "(<type> · [plan](...))" follows its ID (docs/runbooks/planning.md).
+        awk '
+            /^- / && match($0, /\*\*T[0-9]+\*\*/) {
+                id = substr($0, RSTART + 2, RLENGTH - 4)
+                if ($0 !~ /\*\*T[0-9]+\*\* \((feature|fix|design|check|chore) · (plan: (none|needed)|\[plan\]\([^)]+\))\)/) { n++; ids = ids " " id }
+            }
+            END { printf "TODO.md items unmarked: %d%s\n", n + 0, ids }' TODO.md
     fi
     if [ -f docs/lessons.md ]; then report "docs/lessons.md" "$(wc -m < docs/lessons.md | tr -d ' ')" 5000; fi
     if [ -f docs/decisions.md ]; then report "docs/decisions.md" "$(wc -m < docs/decisions.md | tr -d ' ')" 20000; fi

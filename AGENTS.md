@@ -41,11 +41,11 @@ Project rules hold only what this block doesn't already say: a rule that differs
 
 ## Status
 
-When Ben asks for the status ("status", "where are we", "what's next"), report only and change nothing, in the order and format in `docs/runbooks/status.md`. "Do T14" means work on that item only, then follow End of session.
+When Ben asks for the status ("status", "where are we", "what's next"), report only and change nothing, in the order and format in `docs/runbooks/status.md`. "Do T14" means work on that item only, then follow End of session. If the item is marked `plan: needed` or has no marks after its ID, read Work type and planning state in `docs/runbooks/planning.md` before building.
 
 ## Phases and milestones
 
-`TODO.md` is grouped by phase and milestone. What the words mean, how IDs are given, and how a phase is opened and closed are in `docs/runbooks/planning.md`: read it before adding, moving or closing `TODO.md` items or headings. IDs never change and are never reused. Don't start a phase until the previous one's "Done when" passes; if Ben asks to skip ahead, say so first. A manual or live check Ben defers or waives moves to `docs/checks.md`, and work he agrees is blocked outside the repo moves under `## Blocked` in `TODO.md`; neither holds its phase after that. Only Ben defers, waives or blocks: ask, don't decide it yourself, and don't invent other sections for waiting work.
+`TODO.md` is grouped by phase and milestone. What the words mean, how IDs are given, and how a phase is opened and closed are in `docs/runbooks/planning.md`: read it before adding, moving or closing `TODO.md` items or headings. IDs never change and are never reused. Each item carries its work type and planning state after the ID, `(feature · plan: needed)`. Don't start a phase until the previous one's "Done when" passes; if Ben asks to skip ahead, say so first. A manual or live check Ben defers or waives moves to `docs/checks.md`, and work he agrees is blocked outside the repo moves under `## Blocked` in `TODO.md`; neither holds its phase after that. Only Ben defers, waives or blocks: ask, don't decide it yourself, and don't invent other sections for waiting work.
 
 ## Scope
 

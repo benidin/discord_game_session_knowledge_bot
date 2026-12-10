@@ -1,6 +1,6 @@
 # Grilling
 
-Managed by project-template: `copier update` changes this file. The rule is in `AGENTS.md` (Grilling). A grilling is an interview that settles a plan or design before any work on it starts. Ben starts one by typing `/grill-me` or by asking to be grilled.
+Managed by project-template: `copier update` changes this file. The rule is in `AGENTS.md` (Grilling). A grilling is an interview that settles a plan or design before any work on it starts. The `TODO.md` items marked `plan: needed` are the ones waiting for one (`planning.md`, Work type and planning state). Ben starts one by typing `/grill-me` or by asking to be grilled.
 
 ## The skill
 
@@ -22,16 +22,25 @@ Read `docs/decisions.md`, `docs/architecture.md`, `TODO.md`, `docs/lessons.md` a
 
 ## After Ben confirms
 
-- The plan goes in `docs/plans/<subject>.md`: what was agreed, and the answers that shaped it.
+- The plan goes in `docs/plans/<subject>.md`: what was agreed, and the answers that shaped it. It records the commit it was written at (`git rev-parse --short HEAD`), so a later review can compare the build against it.
 - Each choice a later agent must not undo becomes an entry in `docs/decisions.md`, in that file's format, linking the plan. Not every answer is a decision: the detail stays in the plan.
-- The work becomes `TODO.md` items, following `docs/runbooks/planning.md`.
+- The work becomes `TODO.md` items, following `docs/runbooks/planning.md`: each links the plan as its planning state, and an item that was grilled keeps its ID.
 - Commit these together. Building starts only when Ben asks for it.
+
+## Reviewing what was built
+
+Two reviews answer different questions. Both are reviews: write each up as Reviews in `AGENTS.md` says.
+
+- `/ponytail-review` on each change, a commit or a branch before it merges: does it work, is it safe, is the risky part tested.
+- The plugin's `code-review` once a plan is built: does the build match the plan. Give it the plan's path as the spec and the commit recorded in the plan as the fixed point. It reports what the plan asked for that is missing, what was built that the plan didn't ask for, and what looks wrongly implemented. It does not hunt for bugs.
+- Run `code-review` per plan, not per phase. It checks against one document and its reports are short, so a plan for a whole phase or project is too big for it: use the plan of the one feature or item that was built. Work with no plan (`plan: none`) has nothing for it to check; `/ponytail-review` covers that. The agent that finishes the last open item linking a plan says the plan is ready for this review.
+- `code-review` asks for an issue tracker and `/setup-matt-pocock-skills`. Neither is needed when it is given the plan's path. Its code-smell findings are suggestions: `AGENTS.md` wins over them.
 
 ## The plugin's other skills
 
-The plugin brings about thirty skills, and this project has adopted only grilling. Some of the others start on their own, and they assume files this project doesn't have:
+The plugin brings about thirty skills, and this project has adopted only grilling and, for the use above, `code-review`. Some of the others start on their own, and they assume files this project doesn't have:
 
 - Don't create `GLOSSARY.md`, `docs/adr/`, `docs/agents/` or `.scratch/`. A decision goes in `docs/decisions.md`, a plan or spec in `docs/plans/`, open work in `TODO.md`, throwaway files in `scratch/`.
 - Don't run `/setup-matt-pocock-skills`: it writes a block into `CLAUDE.md`, which here only imports `AGENTS.md`.
-- Where one of these skills and `AGENTS.md` differ, `AGENTS.md` wins. Its `code-review` is a review: write it up as Reviews says.
+- Where one of these skills and `AGENTS.md` differ, `AGENTS.md` wins.
 - If Ben types one of the other skills, he asked for it: run it under the rules above, and tell him which of its steps they changed.
