@@ -96,7 +96,7 @@ Claude Code and Gemini/Antigravity run the ponytail plugin (the smallest change 
 
 ## Grilling
 
-When Ben types `/grill-me` or asks to be grilled on a plan or design, read `docs/runbooks/grilling.md` first: what to read before the first question, how decisions already made are treated, and where the results go. The skill comes from the `mattpocock-skills` plugin, installed per project in Claude Code. The plugin's other skills aren't adopted here: the runbook lists the files they must not create, and where one of them differs from this file, this file wins.
+When Ben types `/grill-me` or asks to be grilled on a plan or design, read `docs/runbooks/grilling.md` first: what to read before the first question, how decisions already made are treated, and where the results go. The skill comes from the `mattpocock-skills` plugin, installed per project in Claude Code, and for Gemini/Antigravity from copies in `.agents/skills/`. The plugin's other skills aren't adopted here: the runbook lists the files they must not create, and where one of them differs from this file, this file wins.
 
 ## Git
 

@@ -2,7 +2,7 @@
 
 Managed by project-template: `copier update` changes this file. The rule is in `AGENTS.md` (Reviews); this is the format, what counts as a review, and how the file is kept current.
 
-Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md` in the same turn as the review. The date is the day of the review. `<kind>` says what sort of review it was (`code-review`, `security-review`, `plan-review`, `design-review`), not who did it: the header names the reviewer. `<scope>` says what was reviewed (a version, milestone, branch or area). Example: `docs/reviews/2026-11-22-code-review-0.7.md`. A review delivered in chat by an agent without a checkout is filed in the turn Ben brings it back (`docs/runbooks/cross-review.md`).
+Every review of this project's work is written up in `docs/reviews/YYYY-MM-DD-<kind>-<scope>.md` in the same turn as the review. The date is the day of the review. `<kind>` says what sort of review it was (`code-review`, `security-review`, `plan-review`, `design-review`, and `plan-check` for the plugin's `code-review` checking a build against its plan, `docs/runbooks/grilling.md`), not who did it: the header names the reviewer. `<scope>` says what was reviewed (a version, milestone, branch or area). Example: `docs/reviews/2026-11-22-code-review-0.7.md`. A review delivered in chat by an agent without a checkout is filed in the turn Ben brings it back (`docs/runbooks/cross-review.md`).
 
 ## What counts as a review
 
