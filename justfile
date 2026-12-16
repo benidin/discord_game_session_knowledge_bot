@@ -15,11 +15,25 @@ setup: setup-platforms setup-shell
     uv --version
     @echo "Setup done. Now run: just check"
 
-# Everything that must pass before a commit. One line per step; a failing step prints its full output
+# Everything that must pass before a commit. Runs only the Markdown checks when only Markdown outside tests/ changed; use `just check-all` for the full suite
 check:
     #!/bin/sh
+    set -eu
+    if n=$("{{ just_executable() }}" docs-only worktree 2>/dev/null); then
+        echo "docs-only ($n changed); running links only (use 'just check-all' for full suite)"
+        "{{ just_executable() }}" check-steps links
+        exit 0
+    fi
+    "{{ just_executable() }}" check-steps fmt-check lint links shell test
+
+# Run every check step, even when only Markdown files changed
+check-all: (check-steps "fmt-check" "lint" "links" "shell" "test")
+
+[private]
+check-steps +steps:
+    #!/bin/sh
     mkdir -p scratch
-    for step in fmt-check lint links shell test; do
+    for step in {{ steps }}; do
         log="scratch/check-$step.log"
         if "{{ just_executable() }}" "$step" > "$log" 2>&1; then
             echo "ok    $step"
@@ -42,8 +56,46 @@ check:
 # The same checks with every command's full output
 check-verbose: fmt-check lint links shell test
 
-# Fast checks the pre-commit hook runs
-pre-commit: fmt-check lint links shell
+# Fast checks the pre-commit hook runs (runs only the Markdown checks when only Markdown outside tests/ is staged)
+pre-commit:
+    #!/bin/sh
+    set -eu
+    if n=$("{{ just_executable() }}" docs-only staged 2>/dev/null); then
+        echo "pre-commit: docs-only ($n staged); running links only"
+        "{{ just_executable() }}" links
+        exit 0
+    fi
+    "{{ just_executable() }}" fmt-check lint links shell
+
+# Exit 0 (and print the count) when changed files are non-empty and all Markdown outside tests/ and Tests/
+[private]
+docs-only mode:
+    #!/bin/sh
+    set -eu
+    git rev-parse --verify HEAD >/dev/null 2>&1 || exit 1
+    if [ "{{ mode }}" = staged ]; then
+        files=$(git -c core.quotePath=false diff --cached --no-renames --name-only | sort -u)
+    else
+        files=$({
+            git -c core.quotePath=false diff --no-renames --name-only HEAD
+            git -c core.quotePath=false diff --cached --no-renames --name-only
+            git -c core.quotePath=false ls-files --others --exclude-standard
+        } | sort -u)
+    fi
+    [ -n "$files" ] || exit 1
+    printf '%s\n' "$files" | {
+        count=0
+        while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            case "$f" in
+                tests/*|Tests/*|*/tests/*|*/Tests/*) exit 1 ;;
+                *.[mM][dD]|*.[mM][aA][rR][kK][dD][oO][wW][nN]) count=$((count + 1)) ;;
+                *) exit 1 ;;
+            esac
+        done
+        [ "$count" -gt 0 ] || exit 1
+        printf '%s\n' "$count"
+    }
 
 # Markdown links: a relative link in a tracked Markdown file must point to a tracked file, exact case (scripts/check_links.py)
 links:
